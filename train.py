@@ -1,5 +1,7 @@
 """Reproduce Sec. 4: python train.py moons spirals power ...   (names: see data.TOY, data.UCI)
-Writes runs/<name>/{labels.pt, model.pt, metrics.json, results.png}. Labels are cached; --relabel to redo."""
+Writes runs/<name>/{labels.pt, model.pt, metrics.json, results.png}. Labels are cached; --relabel to redo.
+--mod runs our modified version into runs/<name>_mod/: a Heun solver, plus one shared score reference batch
+where per-chunk batches make the labels inconsistent (METODE.md 5.7)."""
 import argparse, json, os, time
 import numpy as np
 import torch
@@ -14,12 +16,12 @@ import data, sgm
 TOY = dict(m=1000, steps=100, n_ref=1000, chunk=1000, hidden=100, layers=4, epochs=5000, lr=5e-3, batch=None)
 UCI = dict(m=200_000, steps=500, n_ref=1000, chunk=5000, layers=2, epochs=100, lr=2e-3, batch=1024)
 HIDDEN = dict(power=256, gas=512, hepmass=1024, miniboone=1400)
+MOD = dict(shared_ref="auto", heun=True, steps=100)   # METODE.md 5.5-5.7
 
 
-def config(name):
-    if name in data.TOY:
-        return dict(TOY)
-    return dict(UCI, hidden=HIDDEN[name], chunk=2000 if name == "miniboone" else 5000)
+def config(name, mod=False):
+    c = dict(TOY) if name in data.TOY else dict(UCI, hidden=HIDDEN[name], chunk=2000 if name == "miniboone" else 5000)
+    return c | MOD if mod else c
 
 
 def marginal_kl(truth, other, n=20_000):
@@ -73,18 +75,22 @@ def plot_uci(sets, kl, path):
     fig.tight_layout(); fig.savefig(path, dpi=120); plt.close(fig)
 
 
-def run(name, epochs=None, relabel=False, eval_only=False):
-    c = config(name)
+def run(name, epochs=None, relabel=False, eval_only=False, mod=False):
+    c = config(name, mod)
     c["epochs"] = epochs or c["epochs"]
-    out = f"runs/{name}/"
+    out = f"runs/{name}{'_mod' if mod else ''}/"
     os.makedirs(out, exist_ok=True)
     train, test = data.load(name)
+    if c.get("shared_ref") == "auto":
+        # a shared batch only covers n_ref data points, so use it only where it fixes inconsistent labels (5.7)
+        c["inconsistency"] = sgm.inconsistency(torch.from_numpy(train), c["n_ref"])
+        c["shared_ref"] = c["inconsistency"] > sgm.SHARED_REF_MIN
     print(f"[{name}] train {train.shape}, test {test.shape}, config {c}")
 
     if relabel or not os.path.exists(out + "labels.pt"):
         t0 = time.time()
         y, xl = sgm.make_labels(torch.from_numpy(train), c["m"], c["steps"], c["n_ref"], c["chunk"],
-                                progress=lambda k, n: print(f"\r[{name}] ODE labeling chunk {k}/{n}", end="", flush=True))
+                                shared_ref=c.get("shared_ref", False), heun=c.get("heun", False), progress=lambda k, n: print(f"\r[{name}] ODE labeling chunk {k}/{n}", end="", flush=True))
         torch.save(dict(y=y, x=xl, sec=time.time() - t0), out + "labels.pt")
         print()
     lab = torch.load(out + "labels.pt")
@@ -130,6 +136,7 @@ if __name__ == "__main__":
     p.add_argument("--epochs", type=int)
     p.add_argument("--relabel", action="store_true")
     p.add_argument("--eval-only", action="store_true", help="re-evaluate saved models without training")
+    p.add_argument("--mod", action="store_true", help="modified version (shared reference batch + Heun), runs/<name>_mod/")
     a = p.parse_args()
     for n in a.names:
-        run(n, a.epochs, a.relabel, a.eval_only)
+        run(n, a.epochs, a.relabel, a.eval_only, a.mod)

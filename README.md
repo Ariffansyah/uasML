@@ -9,6 +9,8 @@ estimation*, JMLMC 5(1):25–38, 2024, plus a Streamlit application.
 | `data.py` | 2D toy sets and POWER / GAS / HEPMASS / MINIBOONE with the authors' (MAF) preprocessing. |
 | `train.py` | Reproduces Sec. 4: writes `runs/<name>/{labels.pt, model.pt, metrics.json, results.png}`. |
 | `ablation_refs.py` | Experiment behind METODE.md §5.5: how the score's reference batch affects the generator on HEPMASS. |
+| `ablation_solver.py` | Experiment behind METODE.md §5.6: Heun with 100 steps vs the paper's 500 Euler steps. |
+| `compare.py` | Paper replication vs our modified version (`train.py --mod`): `runs/compare*.png`, `runs/compare.json`. |
 | `app.py` | Streamlit app: 2D playground, CSV → synthetic data with fidelity/privacy/usefulness checks, class balancing, and a table of your reproduction runs. |
 | `balance_experiment.py` | Class balancing experiment (METODE.md §7.3): diffusion generator vs SMOTE, class weights, random oversampling. |
 
@@ -29,10 +31,28 @@ tar -xzf data/data.tar.gz -C data --strip-components=1 data/power/data.npy data/
 ```sh
 .venv/bin/python train.py gaussians moons spirals checkerboard     # Fig. 2, ~1 min total
 .venv/bin/python train.py power gas hepmass miniboone              # Figs. 3-6 + Table 1, ~1 h on a laptop CPU
+.venv/bin/python train.py power gas hepmass miniboone --mod        # modified version into runs/<name>_mod/, ~40 min
+.venv/bin/python compare.py                                        # replication vs modified, ~1 min
 .venv/bin/streamlit run app.py
 ```
 
 `--epochs N` overrides the training length; labels are cached, so retraining the generator skips the ODE step (`--relabel` to redo it). `--eval-only` redraws metrics and figures from saved models.
+
+## Our modification (`train.py --mod`, METODE.md §5.5–5.7)
+
+Same score, ODE, MLP, loss and hyperparameters as the replication; two changes:
+
+- **Heun solver, 100 steps** instead of Euler with 500: same trajectory error (0.35% vs 0.27%), 200 instead of 500 score evaluations per trajectory.
+- **One shared score reference batch, only where it is needed.** The authors' per-chunk random batches make high-dimensional labels inconsistent (the same y lands on different x), and MSE then shrinks the generator's spread. `sgm.inconsistency` measures this on the training data; above 20% (HEPMASS 42%, MINIBOONE 31%; POWER 6%, GAS 3%) one batch is shared. Sharing it everywhere made POWER worse, because one batch covers only 1000 data points.
+
+| | KL generator | Std generator | Labeling |
+|---|---|---|---|
+| POWER | 0.0157 → 0.0155 | 0.98 → 0.99 | 338 s → 119 s |
+| GAS | 0.0061 → 0.0059 | 0.97 → 0.97 | 357 s → 115 s |
+| HEPMASS | 0.1103 → **0.0429** | 0.79 → 0.87 | 385 s → 119 s |
+| MINIBOONE | 0.0241 → 0.0216 | 0.89 → 0.90 | 320 s → 113 s |
+
+The app (`sgm.synthesize`) uses the modified version. Slides for the presentation: open `presentasi/index.html` (offline; arrows/space, F fullscreen, N speaker notes); `presentasi/presentasi.pdf` is a printed copy.
 
 ## Where this differs from the paper text
 

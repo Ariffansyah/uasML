@@ -1,0 +1,44 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "italic-serif-display",
+        "value": "*",
+        "files": [
+          "presentasi/index.html"
+        ],
+        "createdAt": "2026-11-25T10:42:13.315Z",
+        "reason": "user picked style preview C in this session, whose look is roman Instrument Serif headlines with one italic emphasis phrase; speaker deck, editorial register"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "presentasi/index.html"
+        ],
+        "createdAt": "2026-11-25T10:42:13.329Z",
+        "reason": "false positive: slide text sits in absolutely positioned .frame/.chrome inset 140px from the 1920x1080 stage edges, verified in the rendered PDF"
+      },
+      {
+        "rule": "oversized-h1",
+        "value": "*",
+        "files": [
+          "presentasi/index.html"
+        ],
+        "createdAt": "2026-11-25T10:42:44.689Z",
+        "reason": "false positive: title slide on a fixed 1920x1080 stage that is scaled down to the screen (132px renders ~88px on a laptop)"
+      },
+      {
+        "rule": "overused-font",
+        "value": "*",
+        "files": [
+          "presentasi/index.html"
+        ],
+        "createdAt": "2026-11-25T10:42:44.701Z",
+        "reason": "user picked style preview C in this session, which set Instrument Serif as the display face"
+      }
+    ]
+  }
+}

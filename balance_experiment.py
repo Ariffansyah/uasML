@@ -37,7 +37,7 @@ def balance(method, X, y, seed):
     minority = X[y == 1]                         # diffusion generator: learn the minority rows, add the missing ones
     n_new = int((y == 0).sum() - len(minority))
     torch.manual_seed(seed)
-    new = sgm.synthesize(minority, n_new, m=10_000, steps=200, hidden=256, epochs=60)[0]
+    new = sgm.synthesize(minority, n_new, m=10_000, steps=100, hidden=256, epochs=60)[0]
     return np.vstack([X, new]), np.r_[y, np.ones(n_new, int)]
 
 

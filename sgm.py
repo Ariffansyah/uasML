@@ -11,6 +11,7 @@ import torch
 import torch.nn as nn
 
 S = 0.99
+SHARED_REF_MIN = 0.2   # inconsistency above which one shared reference batch is used (METODE.md 5.7)
 def alpha(t): return 1 - S * t
 def beta2(t): return 1 - S + S * t
 def b(t): return -S / alpha(t)                    # d log(alpha_t) / dt, Eq. (4)
@@ -27,27 +28,45 @@ def score(z, t, x0):
     return -(z - w @ ax0) / v                     # = sum_n w_n * -(z - a x_n) / v, since sum_n w_n = 1
 
 
+def drift(z, t, x0): return b(t) * z - 0.5 * sigma2(t) * score(z, t, x0)
+
+
 @torch.no_grad()
-def ode(z, x0, steps, path=None):
-    """Reverse-time ODE (13) from t=1 (Gaussian) to t=0 (data), explicit Euler. Appends every state to `path` if given."""
+def ode(z, x0, steps, path=None, heun=False):
+    """Reverse-time ODE (13) from t=1 (Gaussian) to t=0 (data): explicit Euler (paper), or Heun (2nd order).
+    Heun with 100 steps matches Euler with 500 at 200 instead of 500 score evaluations (METODE.md section 5.6).
+    Appends every state to `path` if given."""
     dt = 1 / steps
     for i in range(steps):
         t = 1 - i * dt
-        z = z - dt * (b(t) * z - 0.5 * sigma2(t) * score(z, t, x0))
+        k1 = drift(z, t, x0)
+        z = z - 0.5 * dt * (k1 + drift(z - dt * k1, t - dt, x0)) if heun else z - dt * k1
         if path is not None: path.append(z)
     return z
 
 
 @torch.no_grad()
-def make_labels(x, m, steps=500, n_ref=1000, chunk=5000, seed=0, progress=None):
+def inconsistency(x, n_ref=1000, n=1000, seed=0):
+    """Share of the labels' variance that only depends on which random reference batch the score used
+    (METODE.md 5.4): the same n y's go through the ODE with two different batches. ~0 = consistent labels."""
+    g = torch.Generator().manual_seed(seed)
+    y = torch.randn(n, x.shape[1], generator=g)
+    a, c = (ode(y, x[torch.randperm(len(x), generator=g)[:n_ref]], 100, heun=True) for _ in range(2))
+    return ((a - c).square().sum(1).mean() / (2 * x.var(0).sum())).item()
+
+
+@torch.no_grad()
+def make_labels(x, m, steps=500, n_ref=1000, chunk=5000, seed=0, progress=None, shared_ref=False, heun=False):
     """Algorithm 1, lines 3-7: draw m Gaussian y's and push them through the ODE.
-    Each chunk of trajectories uses its own random reference batch of n_ref data points (as the authors' code)."""
+    Each chunk of trajectories uses its own random reference batch of n_ref data points (as the authors' code),
+    or with shared_ref one batch for all chunks, so the labels form a single consistent map y -> x (METODE.md 5.5)."""
     g = torch.Generator().manual_seed(seed)
     y = torch.randn(m, x.shape[1], generator=g)
+    pick = lambda: x if len(x) <= n_ref else x[torch.randperm(len(x), generator=g)[:n_ref]]
+    shared = pick() if shared_ref else None   # drawn only when used, so the original runs' batches stay the same
     out = []
     for k, z in enumerate(y.split(chunk)):
-        x0 = x if len(x) <= n_ref else x[torch.randperm(len(x), generator=g)[:n_ref]]
-        out.append(ode(z, x0, steps))
+        out.append(ode(z, shared if shared_ref else pick(), steps, heun=heun))
         if progress: progress(k + 1, -(-m // chunk))
     return y, torch.cat(out)
 
@@ -76,7 +95,7 @@ def fit(y, x, hidden, layers, epochs, lr, batch=None, progress=None):
     return net
 
 
-def synthesize(arr, n_out, m=20_000, steps=200, hidden=512, epochs=100, progress=None):
+def synthesize(arr, n_out, m=20_000, steps=100, hidden=512, epochs=100, progress=None):
     """Tabular use (app.py, balance_experiment.py): learn the rows of `arr` (n x d) and return
     (n_out synthetic rows, z, log_cols). z maps rows into the space the generator works in, for distance/KL checks.
     Positive columns with a long right tail (skew > 1) are modeled as log(x): on the raw scale the generator spills
@@ -94,7 +113,10 @@ def synthesize(arr, n_out, m=20_000, steps=200, hidden=512, epochs=100, progress
     sd[sd == 0] = 1
     z = lambda a: torch.from_numpy(((fwd(a) - mu) / sd).astype(np.float32))
     say = progress or (lambda frac, text: None)
-    y, lab = make_labels(z(arr), m, steps, progress=lambda k, n: say(k / n, f"Diffusion labeling: chunk {k}/{n}"))
+    x = z(arr)
+    shared = len(x) > 1000 and inconsistency(x) > SHARED_REF_MIN   # our modification, as train.py --mod
+    y, lab = make_labels(x, m, steps, shared_ref=shared, heun=True,
+                         progress=lambda k, n: say(k / n, f"Diffusion labeling: chunk {k}/{n}"))
     net = fit(y, lab, hidden, 2, epochs, 2e-3, 1024,
               progress=lambda e, n, l: say(e / n, f"Training generator: epoch {e}/{n}, MSE {l:.4f}"))
     with torch.no_grad():
@@ -120,4 +142,8 @@ if __name__ == "__main__":
     _, lab = make_labels(x, 4000, steps=200, n_ref=4000)
     assert (lab.mean(0) - x.mean(0)).abs().max() < 0.15, lab.mean(0)
     assert (lab.std(0) - x.std(0)).abs().max() < 0.15, lab.std(0)
+    # 3) Heun with 100 steps must land where Euler with 500 does (same y, same reference batch)
+    y = torch.randn(1000, 2)
+    err = (ode(y, x, 100, heun=True) - ode(y, x, 500)).norm(dim=1).median()
+    assert err < 0.05, err
     print("sgm self-check ok")

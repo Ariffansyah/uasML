@@ -19,9 +19,10 @@ play, synth, bal, repro = st.tabs(["Playground", "Synthetic data", "Class balanc
 HEART_URL = "https://archive.ics.uci.edu/ml/machine-learning-databases/00519/heart_failure_clinical_records_dataset.csv"
 
 
-@st.cache_data(show_spinner="Downloading the heart failure dataset…")
+@st.cache_data(show_spinner="Loading the heart failure dataset…")
 def load_csv(url):
-    return pd.read_csv(url)
+    # the copy in the repo keeps the demo working without internet
+    return pd.read_csv("heart_failure.csv" if os.path.exists("heart_failure.csv") else url)
 
 
 def scatter(ax, pts, title, color, lim, bg=None):
@@ -141,7 +142,7 @@ with synth:
             with st.expander("Settings (defaults follow the paper, scaled for a laptop CPU)"):
                 c = st.columns(5)
                 M = c[0].number_input("Labeled pairs M", 1000, 200_000, 20_000, 1000)
-                steps = c[1].number_input("ODE steps", 50, 500, 200, 50)
+                steps = c[1].number_input("ODE steps (Heun)", 20, 300, 100, 10)
                 hidden = c[2].number_input("Hidden units", 64, 2048, 512, 64)
                 epochs = c[3].number_input("Epochs", 10, 500, 100, 10)
                 n_out = c[4].number_input("Synthetic rows", 100, 1_000_000, min(len(num), 1_000_000), 100)
@@ -272,7 +273,7 @@ with bal:
                 def grow(Xc, n, label):
                     """n synthetic rows like Xc (one class), from a diffusion generator trained on Xc only."""
                     torch.manual_seed(0)
-                    return sgm.synthesize(Xc, int(n), m=10_000, steps=200, hidden=256, epochs=60,
+                    return sgm.synthesize(Xc, int(n), m=10_000, steps=100, hidden=256, epochs=60,
                                           progress=lambda f, t: bar.progress(f, f"{label}: {t}"))[0]
 
                 def balanced(Xs, ys, label):
@@ -331,7 +332,24 @@ with bal:
                                    type="primary")
 
 with repro:
-    runs =[r for r in data.TOY + data.UCI if os.path.exists(f"runs/{r}/metrics.json")]
+    if os.path.exists("runs/compare.json"):
+        st.subheader("Paper replication vs our modification")
+        st.markdown("The modification (`train.py --mod`) keeps the paper's score, ODE, MLP and MSE loss. It changes two "
+                    "things: a Heun ODE solver with 100 steps instead of Euler with 500 (same accuracy, 2.5× fewer score "
+                    "evaluations), and one shared score reference batch on datasets where the paper's per-chunk batches "
+                    "made the labels inconsistent (measured automatically; on here: HEPMASS and MINIBOONE).")
+        cmp = json.load(open("runs/compare.json"))
+        st.dataframe(pd.DataFrame({k.upper(): {
+            "mean KL, replication": r["orig"]["kl_gen"], "mean KL, modified": r["mod"]["kl_gen"],
+            "KL vs test, replication": r["orig"]["kl_gen_test"], "KL vs test, modified": r["mod"]["kl_gen_test"],
+            "std, replication": r["orig"]["std_gen"], "std, modified": r["mod"]["std_gen"],
+            "labeling s, replication": r["orig"]["label_sec"], "labeling s, modified": r["mod"]["label_sec"]}
+            for k, r in cmp.items()}).T.style.format("{:.4g}"), width="stretch")
+        st.image("runs/compare.png", caption="Blue: paper replication. Orange: modified version (python compare.py).")
+        pick = st.selectbox("Per-dimension detail", list(cmp), 2)
+        st.image(f"runs/compare_{pick}.png")
+        st.subheader("All runs")
+    runs = [r for n in data.TOY + data.UCI for r in (n, n + "_mod") if os.path.exists(f"runs/{r}/metrics.json")]
     if not runs:
         st.info("No trained runs yet: `python train.py gaussians moons spirals checkerboard power gas hepmass miniboone`")
     else:
@@ -342,8 +360,11 @@ with repro:
                          "100k samples (s)": m["sample_100k_sec"],
                          "mean KL, labels": np.mean(m["kl"]["Labeled data"]) if "kl" in m else None,
                          "mean KL, generated": np.mean(m["kl"]["Generated samples"]) if "kl" in m else None,
+                         "mean std, generated": np.mean(m["std"]["Generated samples"]) if "std" in m else None,
                          "cross entropy, truth / labels / generated":
                              " / ".join(f"{v:.2f}" for v in m["cross_entropy"].values()) if "cross_entropy" in m else None})
-        st.markdown("Same stages as the paper's Table 1 (theirs: RTX A5000 GPU; here: this machine).")
+        st.markdown("Same stages as the paper's Table 1 (theirs: RTX A5000 GPU; here: this machine). "
+                    "`_mod` rows are our modified version (`train.py --mod`): a Heun ODE solver with 100 steps, "
+                    "plus one shared score reference batch where per-chunk batches made the labels inconsistent.")
         st.dataframe(pd.DataFrame(rows).set_index("dataset"), width="stretch")
         st.image(f"runs/{st.selectbox('Results figure', runs)}/results.png")

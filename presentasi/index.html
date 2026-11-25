@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Model Generatif Terawasi dengan Label dari Model Difusi · Kelompok 13</title>
+<!-- fonts are stored next to the deck (Instrument Serif, Bricolage Grotesque, IBM Plex Mono), so it runs offline -->
+<link href="fonts/fonts.css" rel="stylesheet">
+<style>
+/* ===========================================
+   THEME: change these to change the whole look
+   Blue = paper replication, orange = our modification (same as the charts)
+   =========================================== */
+:root {
+    --stage-bg: #d9d3c5;
+    --slide-bg: #F3EFE6;
+    --panel: #FBFAF6;
+    --line: #D9D2C2;
+    --ink: #15181E;
+    --body: #3A404C;
+    --mute: #5E6472;
+    --blue: #2A78D6;
+    --blue-t: #1D5DB0;
+    --orange: #EB6834;
+    --orange-t: #B8441A;
+    --display: 'Instrument Serif', Georgia, serif;
+    --sans: 'Bricolage Grotesque', 'Segoe UI', sans-serif;
+    --mono: 'IBM Plex Mono', 'Courier New', monospace;
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+/* === FIXED 16:9 STAGE (viewport-base.css, unchanged) === */
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--stage-bg, #000); }
+.deck-viewport { position: fixed; inset: 0; overflow: hidden; background: var(--stage-bg, #000); }
+.deck-stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0; background: var(--slide-bg, #fff); }
+.slide { position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden; display: block; visibility: hidden; opacity: 0; pointer-events: none; background: var(--slide-bg, #fff); }
+.slide.active, .slide.visible { visibility: visible; opacity: 1; pointer-events: auto; z-index: 1; }
+img, video, canvas, svg { max-width: 100%; max-height: 100%; }
+.deck-controls { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 1000; }
+@media print {
+    html, body { width: 1920px; height: auto; overflow: visible; background: #fff; }
+    .deck-viewport { position: static; overflow: visible; background: #fff; }
+    .deck-stage { position: static; width: auto; height: auto; transform: none !important; background: none; }
+    .slide { position: relative; display: block !important; visibility: visible !important; opacity: 1 !important; pointer-events: auto !important; width: 1920px; height: 1080px; break-after: page; page-break-after: always; }
+    .slide:last-child { break-after: auto; page-break-after: auto; }
+    .deck-controls { display: none !important; }
+    /* printing to PDF shows every slide in its finished state */
+    @page { size: 1920px 1080px; margin: 0; }
+    .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+    .field b { animation: none !important; transform: translate(var(--x1), var(--y1)) !important; opacity: .9 !important; }
+    #progress, #notesPanel, .edit-hotzone, .edit-toggle { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.2s !important; }
+}
+
+/* === SLIDE SURFACE: warm paper with a faint dot grain (the "particles") === */
+.slide {
+    font-family: var(--sans);
+    color: var(--body);
+    background:
+        radial-gradient(1100px 760px at 82% 46%, #ffffff8c 0%, transparent 70%),
+        radial-gradient(circle at 1px 1px, #15181E12 1.2px, transparent 0) 0 0 / 28px 28px,
+        var(--slide-bg);
+    transition: opacity .45s ease, visibility .45s;
+}
+
+/* === CHROME: group name, page number, section (filled in by JS) === */
+.chrome { position: absolute; left: 140px; right: 140px; top: 60px; display: flex; justify-content: space-between; font: 400 22px var(--mono); color: var(--mute); letter-spacing: 1px; }
+.section-tag { position: absolute; left: 140px; bottom: 56px; font: 400 22px var(--mono); color: var(--mute); letter-spacing: 1px; }
+.source { position: absolute; right: 140px; bottom: 56px; max-width: 1100px; text-align: right; font: 400 22px var(--mono); color: var(--mute); }
+
+/* === TYPOGRAPHY === */
+.frame { position: absolute; left: 140px; right: 140px; top: 150px; bottom: 130px; display: flex; flex-direction: column; gap: 44px; }
+.eyebrow { font: 500 22px var(--mono); letter-spacing: 4px; color: var(--orange-t); }
+h1 { font: 400 132px/0.98 var(--display); color: var(--ink); letter-spacing: -1.5px; }
+h2 { font: 400 84px/1.02 var(--display); color: var(--ink); letter-spacing: -1px; max-width: 1560px; }
+h1 i, h2 i { color: var(--blue-t); }
+h3 { font: 600 40px/1.2 var(--sans); color: var(--ink); }
+.lead { font: 400 44px/1.4 var(--sans); color: var(--body); max-width: 1300px; }
+p { font-size: 38px; line-height: 1.45; }
+.small { font-size: 30px; line-height: 1.45; color: var(--mute); }
+.mono { font-family: var(--mono); }
+.eq { font: 400 40px/1.6 var(--mono); color: var(--ink); }
+.big { font: 400 200px/0.9 var(--display); color: var(--ink); letter-spacing: -3px; }
+.big.blue { color: var(--blue-t); }
+.big.orange { color: var(--orange-t); }
+b, strong { color: var(--ink); font-weight: 600; }
+
+/* === LAYOUT HELPERS === */
+.row { display: flex; gap: 72px; align-items: flex-start; }
+.col { display: flex; flex-direction: column; gap: 28px; }
+.grow { flex: 1; min-width: 0; }
+.center { align-items: center; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 40px 44px; }
+.plate { background: #fbfbf8; border: 1px solid var(--line); border-radius: 20px; padding: 18px; box-shadow: 0 30px 60px -40px #15181E59; }
+.plate img { display: block; width: 100%; height: 100%; object-fit: contain; }
+
+/* three equal columns with a hairline rule on top */
+.trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 56px; }
+.trio > div { border-top: 3px solid var(--ink); padding-top: 28px; display: flex; flex-direction: column; gap: 18px; }
+.trio .k { font: 500 22px var(--mono); letter-spacing: 3px; color: var(--mute); }
+.trio .bad { color: var(--orange-t); font-size: 36px; line-height: 1.4; }
+
+/* pipeline: four steps joined by arrows */
+.pipe { display: grid; grid-template-columns: 1fr 64px 1fr 64px 1fr 64px 1fr; align-items: stretch; }
+.pipe .step { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 34px 30px; display: flex; flex-direction: column; gap: 16px; }
+.pipe .n { font: 500 22px var(--mono); color: var(--orange-t); letter-spacing: 2px; }
+.pipe .arrow { align-self: center; justify-self: center; width: 40px; height: 2px; background: var(--ink); position: relative; }
+.pipe .arrow::after { content: ""; position: absolute; right: -2px; top: -7px; border: 8px solid transparent; border-left: 12px solid var(--ink); border-right: 0; }
+.pipe .step p { font-size: 30px; line-height: 1.4; }
+.pipe .step h3 { font-size: 36px; }
+
+/* tables */
+table.data { border-collapse: collapse; width: 100%; font: 400 36px var(--sans); color: var(--body); }
+table.data th { font: 500 22px var(--mono); letter-spacing: 1.5px; color: var(--mute); text-align: left; padding: 0 24px 18px 0; border-bottom: 2px solid var(--ink); vertical-align: bottom; }
+table.data td { padding: 26px 24px 26px 0; border-bottom: 1px solid var(--line); }
+table.data td.num, table.data th.num { text-align: right; font-family: var(--mono); }
+table.data td.num { font-size: 33px; color: var(--ink); }
+table.data tr.hi td { background: #EB683414; }
+table.data td.up { color: var(--orange-t); font-weight: 500; }
+table.data td.name { color: var(--ink); font-weight: 500; }
+
+/* legend chips: blue = replication, orange = modification */
+.key { display: inline-flex; align-items: center; gap: 12px; font: 400 24px var(--mono); color: var(--body); }
+.key::before { content: ""; width: 18px; height: 18px; border-radius: 50%; background: var(--c); }
+
+/* numbered statements on the conclusion slide */
+.points { display: flex; flex-direction: column; gap: 34px; }
+.points > div { display: grid; grid-template-columns: 90px 1fr; gap: 24px; align-items: baseline; }
+.points .n { font: 400 88px/1 var(--display); color: var(--orange-t); }
+.points p { font-size: 40px; }
+
+/* === SIGNATURE: dots flowing from Gaussian noise to a data shape (the paper's ODE) === */
+.field { position: absolute; }
+.field b { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--ink);
+    transform: translate(var(--x0), var(--y0)); opacity: .28; }
+.field b.o { background: var(--orange); }
+.slide.visible .field b { animation: flow 2.6s cubic-bezier(.45, .05, .2, 1) both; animation-delay: calc(350ms + var(--d)); }
+@keyframes flow { to { transform: translate(var(--x1), var(--y1)); opacity: .9; } }
+.field-axis { position: absolute; display: flex; justify-content: space-between; font: 400 22px var(--mono); color: var(--mute); }
+
+/* section divider slides */
+.divider .num { font: 400 240px/0.8 var(--display); color: var(--orange-t); }
+
+/* === ENTRANCE ANIMATION: staggered by --i on the visible slide === */
+.reveal { opacity: 0; transform: translateY(28px); transition: opacity .7s var(--ease), transform .7s var(--ease); transition-delay: calc(var(--i, 0) * 110ms + 80ms); }
+.slide.visible .reveal { opacity: 1; transform: none; }
+
+/* === SPEAKER NOTES (press N) and progress, outside the slide design === */
+.notes { display: none; }
+#notesPanel { position: fixed; left: 24px; right: 24px; bottom: 24px; max-height: 38vh; overflow: auto; z-index: 1001; display: none;
+    background: #15181Ef2; color: #F3EFE6; font: 400 18px/1.5 var(--sans); padding: 18px 24px; border-radius: 12px; }
+#notesPanel.show { display: block; }
+#progress { position: fixed; left: 0; bottom: 0; height: 4px; background: var(--orange); z-index: 1000; transition: width .4s var(--ease); }
+
+/* === INLINE EDITING (press E, or hover the top-left corner) === */
+.edit-hotzone { position: fixed; top: 0; left: 0; width: 80px; height: 80px; z-index: 10000; cursor: pointer; }
+.edit-toggle { position: fixed; top: 16px; left: 16px; z-index: 10001; opacity: 0; pointer-events: none; transition: opacity .3s ease;
+    font: 500 14px var(--mono); background: var(--ink); color: #F3EFE6; border: 0; border-radius: 8px; padding: 10px 14px; cursor: pointer; }
+.edit-toggle.show, .edit-toggle.active { opacity: 1; pointer-events: auto; }
+body.editing [contenteditable="true"] { outline: 2px dashed #EB683499; outline-offset: 4px; }
+</style>
+</head>
+<body>
+<div class="deck-viewport">
+<main class="deck-stage" id="deckStage">
+
+<!-- ============ 1. JUDUL ============ -->
+<section class="slide" data-section="Pembukaan">
+    <div class="field" data-shape="ring" style="left:1160px; top:150px; width:660px; height:700px"></div>
+    <div class="field-axis" style="left:1180px; top:880px; width:620px"><span>t = 1 · noise</span><span>t = 0 · data</span></div>
+    <div class="frame" style="right:820px; gap:40px">
+        <p class="eq reveal" style="--i:0; color:var(--orange-t)">x = F(y),   y ~ N(0, I)</p>
+        <h1 class="reveal" style="--i:1">Model generatif terawasi dengan <i>label dari model difusi</i></h1>
+        <p class="lead reveal" style="--i:2; font-size:32px">Replikasi Liu dkk. (2024), JMLMC 5(1): 25–38, ditambah dua modifikasi yang memperbaiki hasilnya pada data berdimensi tinggi.</p>
+        <div class="reveal mono" style="--i:3; font-size:24px; line-height:1.7; color:var(--body); margin-top:auto">
+            Mohammad Ariffansyah · 24051204099<br>
+            Ananda Whisnu Nur Hidayat · 24051204096<br>
+            Josua Moreno Silitonga · 24051204091
+        </div>
+    </div>
+    <aside class="notes">Salam pembuka. Kami Kelompok 13. Kami mereplikasi paper Liu dkk. 2024 tentang model generatif yang dilatih secara terawasi dengan label dari model difusi, lalu menambahkan dua modifikasi. Animasi di kanan adalah inti paper: titik noise Gaussian dibawa oleh ODE menjadi data.</aside>
+</section>
+
+<!-- ============ 2. MASALAH ============ -->
+<section class="slide" data-section="Masalah">
+    <div class="frame">
+        <p class="eyebrow reveal" style="--i:0">01 · MASALAH</p>
+        <h2 class="reveal" style="--i:1">Bagaimana membuat data baru dari distribusi yang <i>tidak kita ketahui</i>?</h2>
+        <div class="row" style="margin-top:20px">
+            <div class="panel reveal" style="--i:2; flex:0 0 640px; padding:56px">
+                <p class="eq" style="font-size:96px; line-height:1.3">x = F(y)</p>
+                <p class="eq" style="font-size:44px; color:var(--mute)">y ~ N(0, I)</p>
+            </div>
+            <div class="col grow">
+                <p class="reveal" style="--i:3; font-size:42px">Latih fungsi F sekali, lalu setiap sampel baru cukup <b>F(y) untuk y acak</b>.</p>
+                <p class="reveal" style="--i:4; font-size:42px">Masalahnya: <b>tidak ada pasangan (y, x)</b>. Kita tidak tahu noise mana milik data mana, jadi F tidak bisa dilatih dengan regresi biasa.</p>
+            </div>
+        </div>
+    </div>
+    <aside class="notes">Tujuan estimasi densitas: dari data yang ada, bangun fungsi F yang mengubah noise Gaussian menjadi sampel baru. Kalau kita punya pasangan noise dan data, ini hanya regresi. Masalahnya pasangan itu tidak ada.</aside>
+</section>
+
+<!-- ============ 3. METODE LAIN ============ -->
+<section class="slide" data-section="Masalah">
+    <div class="frame">
+        <p class="eyebrow reveal" style="--i:0">01 · MASALAH</p>
+        <h2 class="reveal" style="--i:1">Metode populer menghindari regresi, dan membayar harganya</h2>
+        <div class="trio" style="margin-top:30px">
+            <div class="reveal" style="--i:2"><p class="k">GAN</p><h3>Dua jaringan saling melawan (adversarial)</h3><p class="bad">Pelatihan tidak stabil, mode collapse</p></div>
+            <div class="reveal" style="--i:3"><p class="k">NORMALIZING FLOW</p><h3>Maximum likelihood</h3><p class="bad">F harus bisa dibalik, perlu determinan Jacobian</p></div>
+            <div class="reveal" style="--i:4"><p class="k">MODEL DIFUSI</p><h3>Score matching</h3><p class="bad">Sampling lambat: ratusan langkah ODE per sampel</p></div>
+        </div>
+    </div>
+    <aside class="notes">Tiga keluarga metode populer memakai loss tak-terawasi. GAN tidak stabil, flow dibatasi arsitekturnya, difusi bagus tetapi lambat saat sampling. Paper ini menggabungkan kelebihan difusi dengan kecepatan dan kestabilan regresi.</aside>
+</section>
+
+<!-- ============ 4. IDE PAPER ============ -->
+<section class="slide" data-section="Ide paper">
+    <div class="frame">
+        <p class="eyebrow reveal" style="--i:0">02 · IDE PAPER · ALGORITHM 1</p>
+        <h2 class="reveal" style="--i:1">Model difusi dipakai untuk <i>membuat label</i>, bukan untuk sampling</h2>
+        <div class="pipe" style="margin-top:20px">
+            <div class="step reveal" style="--i:2"><p class="n">01</p><h3>Skor tanpa pelatihan</h3><p>Dihitung langsung dari data (Pers. 11–12)</p></div>
+            <div class="arrow reveal" style="--i:3"></div>
+            <div class="step reveal" style="--i:3"><p class="n">02</p><h3>ODE mundur</h3><p>Noise y dibawa ke data x (Pers. 13)</p></div>
+            <div class="arrow reveal" style="--i:4"></div>
+            <div class="step reveal" style="--i:4"><p class="n">03</p><h3>Data berlabel</h3><p>200.000 pasangan (y, x)</p></div>
+            <div class="arrow reveal" style="--i:5"></div>
+            <div class="step reveal" style="--i:5"><p class="n">04</p><h3>MLP + MSE</h3><p>Regresi biasa: F(y) ≈ x</p></div>
+        </div>
+        <p class="lead reveal" style="--i:6; max-width:none">Hasilnya: membuat sampel cukup <b>satu forward pass</b>, tanpa ODE lagi.</p>
+    </div>
+    <aside class="notes">Inti paper: masalah tidak ada label diselesaikan dengan membuat label sendiri. Langkah 1 dan 2 adalah model difusi, tapi skornya dihitung langsung dari data tanpa melatih jaringan. ODE memberi pasangan noise-data yang deterministik, lalu MLP dilatih dengan MSE seperti regresi biasa.</aside>
+</section>
+
+<!-- ============ 5. SKOR ============ -->
+<section class="slide" data-section="Ide paper">
+    <div class="frame">
+        <p class="eyebrow reveal" style="--i:0">02 · IDE PAPER</p>
+        <h2 class="reveal" style="--i:1">Skor dihitung dari data, <i>tanpa melatih jaringan</i></h2>
+        <div class="row" style="margin-top:16px">
+            <div class="panel reveal" style="--i:2; flex:0 0 900px">
+                <p class="eq">S(z,t) ≈ Σₙ wₙ · (αₜxₙ − z) / βₜ²</p>
+                <p class="eq">wₙ = softmax( −‖z − αₜxₙ‖² / 2βₜ² )</p>
+            </div>
+            <div class="col grow">
+                <p class="reveal" style="--i:3">Arah rata-rata <b>menuju titik-titik data</b>, diberi bobot menurut kedekatannya dengan z.</p>
+                <p class="small reveal" style="--i:4">Implementasi kami: bobot lewat softmax (kode penulis memakai exp langsung yang bisa 0/0 di t ≈ 0) dan satu perkalian matriks, memori O(BN) alih-alih O(BNd).</p>
+            </div>
+        </div>
+    </div>
+    <aside class="notes">Rumus skor: untuk titik z, skor adalah rata-rata arah menuju setiap titik data yang diskalakan, dengan bobot softmax dari jaraknya. Jadi informasi distribusi diambil langsung dari data. Kami juga membuat implementasinya stabil secara numerik dan hemat memori.</aside>
+</section>
+
+<!-- ============ 6. ODE ============ -->
+<section class="slide" data-section="Ide paper">
+    <div class="frame">
+        <p class="eyebrow reveal" style="--i:0">02 · IDE PAPER</p>
+        <div class="row" style="gap:80px">
+            <div class="col grow" style="gap:40px">
+                <h2 class="reveal" style="--i:1">ODE membawa noise ke data secara <i>deterministik</i></h2>
+                <p class="reveal" style="--i:2; font-size:42px">Noise y yang sama selalu berakhir di x yang sama, jadi pasangan (y, x) bisa dipelajari dengan <b>regresi MSE</b>.</p>
+                <p class="eq reveal" style="--i:3; font-size:32px">dZₜ = [ b(t)Zₜ − ½σ²(t)·S(Zₜ,t) ] dt</p>
+            </div>
+            <div class="plate reveal" style="--i:2; flex:0 0 700px; height:740px"><img src="img/trajectories.png" alt="Lintasan ODE dari noise Gaussian di tengah menuju enam klaster data yang tersusun melingkar"></div>
+        </div>
+    </div>
+    <aside class="notes">Gambar ini lintasan ODE pada data enam Gaussian. Titik abu-abu adalah noise, titik gelap adalah label. Setiap lintasan mulus dan deterministik. Karena itu MLP bisa belajar memetakan noise ke data secara langsung.</aside>
+</section>
+
+<!-- ============ 7. DIVIDER: REPLIKASI ============ -->
+<section class="slide divider" data-section="Replikasi">
+    <div class="field" data-shape="moons" style="left:1060px; top:170px; width:760px; height:700px"></div>
+    <div class="frame" style="right:900px; justify-content:center">
+        <p class="num reveal" style="--i:0">03</p>
+        <h2 class="reveal" style="--i:1; font-size:120px">Replikasi</h2>
+        <p class="lead reveal" style="--i:2; font-size:34px">Ditulis ulang dari nol dengan PyTorch, dijalankan di CPU laptop, lalu dibandingkan dengan angka di paper.</p>
+    </div>
+    <aside class="notes">Bagian pertama: replikasi. Semua kode kami tulis ulang dari nol, dan semua eksperimen dijalankan di CPU laptop, bukan GPU seperti di paper.</aside>
+</section>
+
+<!-- ============ 8. SETUP ============ -->
+<section class="slide" data-section="Replikasi">
+    <div class="frame">
+        <p class="eyebrow reveal" style="--i:0">03 · REPLIKASI</p>
+        <h2 class="reveal" style="--i:1">Dataset dan setting yang sama dengan paper</h2>
+        <div class="row">
+            <table class="data reveal" style="--i:2; flex:0 0 940px">
+                <tr><th>DATASET</th><th class="num">DIMENSI</th><th class="num">DATA LATIH</th></tr>
+                <tr><td class="name">4 data sintetis 2D</td><td class="num">2</td><td class="num">1.000</td></tr>
+                <tr><td class="name">POWER</td><td class="num">6</td><td class="num">200.000</td></tr>
+                <tr><td class="name">GAS</td><td class="num">8</td><td class="num">200.000</td></tr>
+                <tr><td class="name">HEPMASS</td><td class="num">21*</td><td class="num">200.000</td></tr>
+                <tr><td class="name">MINIBOONE</td><td class="num">43</td><td class="num">29.556</td></tr>
+            </table>
+            <div class="col grow">
+                <p class="reveal" style="--i:3">Hyperparameter dari paper; detail yang tidak tertulis diambil dari <b>kode resmi penulis</b>.</p>
+                <p class="reveal" style="--i:4">CPU Ryzen 5 6600H. Paper: GPU RTX A5000.</p>
+                <p class="small reveal" style="--i:5">* Paper menulis 11-D, tetapi loader resmi penulis sendiri menghasilkan 21-D.</p>
+            </div>
+        </div>
+    </div>
+    <aside class="notes">Kami memakai empat data 2D sintetis dan empat dataset UCI dengan preprocessing standar. Satu perbedaan: paper menyebut HEPMASS 11 dimensi, tetapi kode resmi penulis menghasilkan 21 dimensi, jadi kami memakai 21.</aside>
+</section>
+
+<!-- ============ 9. HASIL 2D ============ -->
+<section class="slide" data-section="Replikasi">
+    <div class="frame" style="gap:36px">
+        <p class="eyebrow reveal" style="--i:0">03 · REPLIKASI · DATA 2D</p>
+        <div class="row" style="gap:72px">
+            <div class="plate reveal" style="--i:1; flex:0 0 1000px; height:760px"><img src="img/toys.png" alt="Grid 3 kali 4: data asli, label ODE, dan sampel generator untuk gaussians, moons, spirals, dan checkerboard, dengan cross entropy di bawah tiap panel"></div>
+            <div class="col grow" style="gap:30px">
+                <h2 class="reveal" style="--i:2; font-size:72px">Semua mode tertangkap</h2>
+                <p class="big orange reveal" style="--i:3">≤ 0,04</p>
+                <p class="reveal" style="--i:4">selisih cross entropy sampel generator terhadap data asli</p>
+                <p class="small reveal" style="--i:5">Tepi checkerboard sedikit kabur karena MLP itu fungsi mulus. Paper mengamati hal yang sama.</p>
+            </div>
+        </div>
+    </div>
+    <aside class="notes">Baris atas data asli, tengah label ODE, bawah sampel generator. Cross entropy dihitung pada 2000 titik uji baru, makin kecil makin baik. Selisih generator dengan data asli paling besar 0,04, artinya bentuknya hampir sama.</aside>
+</section>
+
+<!-- ============ 10. HASIL UCI ============ -->
+<section class="slide" data-section="Replikasi">
+    <div class="frame">
+        <p class="eyebrow reveal" style="--i:0">03 · REPLIKASI · DATA UCI</p>
+        <h2 class="reveal" style="--i:1">Dimensi rendah menyamai paper; <i>dimensi tinggi menyusut</i></h2>
+        <table class="data reveal" style="--i:2">
+            <tr><th>DATASET</th><th class="num">KL GENERATOR · PAPER</th><th class="num">KL GENERATOR · KAMI</th><th class="num">STD GENERATOR · KAMI (TARGET 1)</th></tr>
+            <tr><td class="name">POWER (6-D)</td><td class="num">≈0,002–0,044</td><td class="num">0,001–0,036</td><td class="num">0,95–1,00</td></tr>
+            <tr><td class="name">GAS (8-D)</td><td class="num">≈0,001–0,048</td><td class="num">0,001–0,029</td><td class="num">0,92–1,00</td></tr>
+            <tr class="hi"><td class="name">HEPMASS (21-D)</td><td class="num">≈0,001–0,036</td><td class="num up">0,058–0,168</td><td class="num up">0,76–0,84 · menyusut</td></tr>
+            <tr class="hi"><td class="name">MINIBOONE (43-D)</td><td class="num">≈0,000–0,11</td><td class="num">0,007–0,058</td><td class="num up">0,76–0,96 · menyusut</td></tr>
+        </table>
+        <p class="reveal" style="--i:3">Label hasil ODE akurat di semua dataset (KL ≤ 0,02). <b>Masalahnya ada di generator.</b></p>
+    </div>
+    <p class="source">KL marjinal per dimensi, min–maks. Nilai paper dibaca dari Gambar 3–6 (perkiraan).</p>
+    <aside class="notes">KL divergence marjinal per dimensi, makin kecil makin mirip. POWER dan GAS menyamai paper. Di HEPMASS dan MINIBOONE sebaran sampel generator menyempit, padahal labelnya akurat. Ini yang kami selidiki.</aside>
+</section>
+
+<!-- ============ 11. WAKTU ============ -->
+<section class="slide" data-section="Replikasi">
+    <div class="frame">
+        <p class="eyebrow reveal" style="--i:0">03 · REPLIKASI · TABEL 1 PAPER</p>
+        <h2 class="reveal" style="--i:1">Setelah dilatih, sampling <i>hampir instan</i></h2>
+        <div class="row" style="gap:120px; margin-top:30px">
+            <div class="col reveal" style="--i:2; gap:16px">
+                <p class="big blue">0,1–1,5 s</p>
+                <p style="max-width:700px">untuk 100.000 sampel di CPU, karena cukup satu forward pass MLP</p>
+            </div>
+            <div class="col reveal" style="--i:3; gap:16px">
+                <p class="big orange">320–385 s</p>
+                <p style="max-width:780px">pelabelan ODE 500 langkah per dataset: <b>bagian termahal</b> (paper di GPU: 65–408 s)</p>
+            </div>
+        </div>
+    </div>
+    <aside class="notes">Dibandingkan dengan Tabel 1 paper: sampling tetap kurang dari 1,5 detik untuk 100 ribu sampel walaupun di CPU. Bagian termahal adalah pelabelan dengan ODE 500 langkah. Ini yang kami percepat di modifikasi kedua.</aside>
+</section>
+
+<!-- ============ 12. DIVIDER: TEMUAN & MODIFIKASI ============ -->
+<section class="slide divider" data-section="Modifikasi">
+    <div class="field" data-shape="spiral" style="left:1080px; top:150px; width:740px; height:740px"></div>
+    <div class="frame" style="right:900px; justify-content:center">
+        <p class="num reveal" style="--i:0">04</p>
+        <h2 class="reveal" style="--i:1; font-size:120px">Temuan dan modifikasi</h2>
+        <p class="lead reveal" style="--i:2; font-size:34px">Kenapa generator menyusut di dimensi tinggi, dan dua perubahan kecil yang memperbaikinya.</p>
+    </div>
+    <aside class="notes">Bagian kedua: temuan kami dan modifikasinya.</aside>
+</section>
+
+<!-- ============ 13. TEMUAN ============ -->
+<section class="slide" data-section="Temuan">
+    <div class="frame">
+        <p class="eyebrow reveal" style="--i:0">04 · TEMUAN</p>
+        <h2 class="reveal" style="--i:1">Labelnya benar, tetapi <i>tidak konsisten</i></h2>
+        <div class="row" style="gap:96px">
+            <div class="col reveal" style="--i:2; flex:0 0 560px; gap:12px">
+                <p class="big orange">42%</p>
+                <p>variansi label HEPMASS hanya ditentukan oleh <b>batch referensi acak</b> yang terambil</p>
+                <p class="small">POWER 6% · GAS 3% · MINIBOONE 31%</p>
+            </div>
+            <div class="points grow">
+                <div class="reveal" style="--i:3"><p class="n">1</p><p>Kode penulis memakai batch referensi acak <b>berbeda</b> untuk setiap 5.000 lintasan.</p></div>
+                <div class="reveal" style="--i:4"><p class="n">2</p><p>Di dimensi tinggi, bobot skor jatuh ke satu titik terdekat: y yang sama mendarat di x berbeda.</p></div>
+                <div class="reveal" style="--i:5"><p class="n">3</p><p>MSE mempelajari rata-rata E[x | y], jadi sebaran menyusut: std 0,79 = √R² 0,79.</p></div>
+            </div>
+        </div>
+    </div>
+    <aside class="notes">Kami uji langsung: noise y yang sama dijalankan dengan dua batch referensi berbeda. Di HEPMASS, 42 persen variansi label hanya ditentukan oleh batch mana yang terambil. Karena MSE mempelajari rata-rata bersyarat, bagian acak ini dirata-rata dan sebaran generator menyusut. Std generator 0,79 persis sama dengan akar R kuadrat.</aside>
+</section>
+
+<!-- ============ 14. MODIFIKASI 1 ============ -->
+<section class="slide" data-section="Modifikasi">
+    <div class="frame">
+        <p class="eyebrow reveal" style="--i:0">05 · MODIFIKASI 1 · AKURASI</p>
+        <h2 class="reveal" style="--i:1">Satu batch referensi bersama, <i>hanya jika diperlukan</i></h2>
+        <div class="row" style="gap:96px">
+            <div class="col grow" style="gap:30px">
+                <p class="reveal" style="--i:2">Satu batch untuk semua lintasan membuat label menjadi <b>satu fungsi y → x yang konsisten</b>.</p>
+                <p class="reveal" style="--i:3">Tapi satu batch hanya mewakili 1.000 titik data. Di POWER itu justru memperburuk KL (0,016 → 0,027), jadi pipeline <b>mengukur dulu</b>.</p>
+            </div>
+            <table class="data reveal" style="--i:4; flex:0 0 780px">
+                <tr><th>DATASET</th><th class="num">INKONSISTENSI</th><th class="num">BATCH BERSAMA?</th></tr>
+                <tr><td class="name">POWER</td><td class="num">6%</td><td class="num">tidak</td></tr>
+                <tr><td class="name">GAS</td><td class="num">3%</td><td class="num">tidak</td></tr>
+                <tr class="hi"><td class="name">HEPMASS</td><td class="num">42%</td><td class="num up">ya</td></tr>
+                <tr class="hi"><td class="name">MINIBOONE</td><td class="num">31%</td><td class="num up">ya</td></tr>
+            </table>
+        </div>
+    </div>
+    <p class="source">Diukur otomatis dari data latih (train.py --mod): 1.000 noise y, dua batch berbeda. Ambang 20%.</p>
+    <aside class="notes">Modifikasi pertama: memakai satu batch referensi bersama supaya label konsisten. Kami sempat menerapkannya ke semua dataset, dan di POWER hasilnya justru memburuk karena satu batch hanya mewakili 1000 titik data. Jadi pipeline kami mengukur inkonsistensi label dulu dari data latih, dan memakai batch bersama hanya jika inkonsistensinya di atas 20 persen. Hasilnya otomatis: aktif di HEPMASS dan MINIBOONE, tidak aktif di POWER dan GAS.</aside>
+</section>
+
+<!-- ============ 15. MODIFIKASI 2 ============ -->
+<section class="slide" data-section="Modifikasi">
+    <div class="frame">
+        <p class="eyebrow reveal" style="--i:0">05 · MODIFIKASI 2 · KECEPATAN</p>
+        <h2 class="reveal" style="--i:1">Solver Heun: 100 langkah <i>setara</i> 500 langkah Euler</h2>
+        <div class="row" style="gap:110px">
+            <table class="data reveal" style="--i:2; flex:0 0 1000px">
+                <tr><th>SOLVER ODE</th><th class="num">LANGKAH</th><th class="num">EVALUASI SKOR</th><th class="num">GALAT</th></tr>
+                <tr><td class="name">Euler (paper)</td><td class="num">500</td><td class="num">500</td><td class="num">0,27%</td></tr>
+                <tr><td class="name">Euler</td><td class="num">100</td><td class="num">100</td><td class="num up">1,37%</td></tr>
+                <tr class="hi"><td class="name">Heun (dipakai)</td><td class="num">100</td><td class="num">200</td><td class="num">0,35%</td></tr>
+            </table>
+            <div class="col reveal" style="--i:3; gap:12px">
+                <p class="big orange">2,5×</p>
+                <p>lebih sedikit evaluasi skor, dengan galat yang sama</p>
+            </div>
+        </div>
+    </div>
+    <p class="source">HEPMASS, 3.000 lintasan, batch referensi sama. Galat = median jarak relatif ke solusi Heun 1.000 langkah (ablation_solver.py).</p>
+    <aside class="notes">Modifikasi kedua: paper memakai metode Euler 500 langkah, padahal ODE boleh diselesaikan dengan solver apa pun. Metode Heun orde dua dengan 100 langkah butuh 200 evaluasi skor, dan galatnya setara dengan Euler 500 langkah. Euler 100 langkah galatnya 4 kali lebih besar.</aside>
+</section>
+
+<!-- ============ 16. HASIL MODIFIKASI: GRAFIK ============ -->
+<section class="slide" data-section="Hasil modifikasi">
+    <div class="frame" style="gap:36px">
+        <p class="eyebrow reveal" style="--i:0">06 · HASIL SKALA PENUH</p>
+        <h2 class="reveal" style="--i:1">Lebih akurat di dimensi tinggi, <i>2,8–3,2× lebih cepat</i> di semua dataset</h2>
+        <div class="row reveal" style="--i:2; gap:40px"><span class="key" style="--c:var(--blue)">Replikasi paper</span><span class="key" style="--c:var(--orange)">Modifikasi</span></div>
+        <div class="plate reveal" style="--i:3; height:500px"><img src="img/compare.png" alt="Tiga panel: KL marjinal, simpangan baku generator, dan waktu pelabelan untuk empat dataset UCI, replikasi dibandingkan modifikasi"></div>
+    </div>
+    <aside class="notes">Grafik ini membandingkan replikasi (biru) dengan modifikasi (oranye) di skala penuh, 200 ribu label. Kiri: KL, makin kecil makin baik. Tengah: simpangan baku, target 1. Kanan: waktu pelabelan. Perbaikan terbesar di HEPMASS, dan pelabelan lebih cepat di semua dataset.</aside>
+</section>
+
+<!-- ============ 17. HASIL MODIFIKASI: TABEL ============ -->
+<section class="slide" data-section="Hasil modifikasi">
+    <div class="frame">
+        <p class="eyebrow reveal" style="--i:0">06 · HASIL SKALA PENUH</p>
+        <h2 class="reveal" style="--i:1">Replikasi → modifikasi</h2>
+        <table class="data reveal" style="--i:2">
+            <tr><th>DATASET</th><th class="num">KL GENERATOR</th><th class="num">KL VS DATA UJI</th><th class="num">STD GENERATOR</th><th class="num">PELABELAN</th></tr>
+            <tr><td class="name">POWER</td><td class="num">0,0157 → 0,0155</td><td class="num">0,0179 → 0,0181</td><td class="num">0,98 → 0,99</td><td class="num">338 → 119 s</td></tr>
+            <tr><td class="name">GAS</td><td class="num">0,0061 → 0,0059</td><td class="num">0,0058 → 0,0051</td><td class="num">0,97 → 0,97</td><td class="num">357 → 115 s</td></tr>
+            <tr class="hi"><td class="name">HEPMASS</td><td class="num">0,1103 → 0,0429</td><td class="num">0,1101 → 0,0432</td><td class="num">0,79 → 0,87</td><td class="num">385 → 119 s</td></tr>
+            <tr class="hi"><td class="name">MINIBOONE</td><td class="num">0,0241 → 0,0216</td><td class="num">0,0250 → 0,0221</td><td class="num">0,89 → 0,90</td><td class="num">320 → 113 s</td></tr>
+        </table>
+        <p class="reveal" style="--i:3">KL terhadap data uji ikut turun sama besarnya: <b>perbaikannya bukan hasil menghafal data latih</b>.</p>
+    </div>
+    <p class="source">KL marjinal rata-rata semua dimensi. Baris berwarna memakai batch referensi bersama.</p>
+    <aside class="notes">Angka lengkapnya. Baris yang diwarnai memakai batch bersama. HEPMASS: KL turun 61 persen. Di POWER dan GAS kualitas sama dengan replikasi tetapi pelabelan hampir 3 kali lebih cepat. Rasio penyalinan sekitar 1 artinya sampel tidak lebih dekat ke data latih daripada data baru yang wajar, jadi perbaikan ini bukan karena menghafal.</aside>
+</section>
+
+<!-- ============ 18. HEPMASS DETAIL ============ -->
+<section class="slide" data-section="Hasil modifikasi">
+    <div class="frame" style="gap:36px">
+        <p class="eyebrow reveal" style="--i:0">06 · HASIL SKALA PENUH · HEPMASS</p>
+        <div class="row center" style="gap:80px">
+            <h2 class="reveal" style="--i:1; font-size:76px; flex:0 0 820px">KL HEPMASS turun <i>61%</i></h2>
+            <p class="big orange reveal" style="--i:2; font-size:150px">0,110 → 0,043</p>
+        </div>
+        <div class="plate reveal" style="--i:3; height:560px"><img src="img/compare_hepmass.png" alt="HEPMASS per dimensi: KL marjinal dan simpangan baku, replikasi dibandingkan modifikasi dan data asli"></div>
+    </div>
+    <aside class="notes">Detail HEPMASS per dimensi. Kiri: KL turun di setiap dimensi. Kanan: simpangan baku naik mendekati data asli, walaupun belum sepenuhnya 1. Pemetaan di 21 dimensi tetap rumit untuk MLP.</aside>
+</section>
+
+<!-- ============ 19. APLIKASI ============ -->
+<section class="slide" data-section="Aplikasi">
+    <div class="frame">
+        <p class="eyebrow reveal" style="--i:0">07 · NILAI TAMBAH · APLIKASI STREAMLIT</p>
+        <h2 class="reveal" style="--i:1">Dipakai pada data tabular nyata</h2>
+        <div class="row" style="gap:64px; align-items:stretch">
+            <div class="panel col grow reveal" style="--i:2; gap:18px">
+                <p class="eyebrow" style="color:var(--blue-t)">DATA SINTETIS</p>
+                <p class="big" style="font-size:120px">0,87</p>
+                <p>AUC prediksi kematian pasien jika model dilatih dengan <b>data sintetis</b> (data asli: 0,92)</p>
+                <p class="small">Heart Failure, 299 pasien, rata-rata 3 run. Uji privasi memberi peringatan: data sintetis belum anonim.</p>
+            </div>
+            <div class="panel col grow reveal" style="--i:3; gap:18px">
+                <p class="eyebrow">PENYEIMBANGAN KELAS</p>
+                <p class="big" style="font-size:120px">0,637 → 0,743</p>
+                <p>F1 kelas minoritas (80/20, random forest), lebih baik dari SMOTE (0,705)</p>
+                <p class="small">Trade-off: recall naik 0,51 → 0,73, precision turun 0,88 → 0,77.</p>
+            </div>
+        </div>
+    </div>
+    <aside class="notes">Sebagai nilai tambah, metode ini kami pakai di aplikasi web. Pertama, membuat data sintetis dari CSV apa pun: model yang dilatih dengan data sintetis hampir sama bagusnya dengan data asli. Aplikasi juga jujur soal privasi. Kedua, menyeimbangkan kelas: F1 kelas minoritas naik dan lebih baik dari SMOTE, dengan trade-off recall naik dan precision turun.</aside>
+</section>
+
+<!-- ============ 20. KESIMPULAN ============ -->
+<section class="slide" data-section="Kesimpulan">
+    <div class="frame">
+        <p class="eyebrow reveal" style="--i:0">08 · KESIMPULAN</p>
+        <h2 class="reveal" style="--i:1">Tiga hal yang kami bawa pulang</h2>
+        <div class="points" style="margin-top:10px">
+            <div class="reveal" style="--i:2"><p class="n">1</p><p><b>Replikasi berhasil.</b> Label ODE akurat di semua dataset; data 2D, POWER, dan GAS menyamai paper.</p></div>
+            <div class="reveal" style="--i:3"><p class="n">2</p><p><b>Penyebab ditemukan.</b> Di dimensi tinggi, batch referensi acak membuat label tidak konsisten, sehingga sebaran generator menyusut.</p></div>
+            <div class="reveal" style="--i:4"><p class="n">3</p><p><b>Dua modifikasi, inti metode tetap.</b> KL HEPMASS turun 61%, pelabelan 2,8–3,2× lebih cepat.</p></div>
+        </div>
+    </div>
+    <aside class="notes">Kesimpulan: replikasinya berhasil, kami menemukan penyebab masalah di dimensi tinggi, dan dua modifikasi kecil memperbaikinya tanpa mengubah inti metode paper. Keterbatasannya, perbaikan di MINIBOONE masih kecil.</aside>
+</section>
+
+<!-- ============ 21. KETERBATASAN ============ -->
+<section class="slide" data-section="Kesimpulan">
+    <div class="frame">
+        <p class="eyebrow reveal" style="--i:0">08 · KETERBATASAN DAN PENGEMBANGAN</p>
+        <h2 class="reveal" style="--i:1">Yang belum selesai</h2>
+        <div class="points" style="margin-top:10px">
+            <div class="reveal" style="--i:2"><p class="n">1</p><p><b>MINIBOONE hanya membaik 10%</b>, dan sampelnya sedikit lebih dekat ke data latih (rasio penyalinan 0,88 → 0,82). 1.000 titik referensi terlalu sedikit untuk 43 dimensi.</p></div>
+            <div class="reveal" style="--i:3"><p class="n">2</p><p><b>Sebaran HEPMASS naik ke 0,87, belum 1.</b> Pemetaan y → x di 21 dimensi masih terlalu rumit untuk MLP.</p></div>
+            <div class="reveal" style="--i:4"><p class="n">3</p><p><b>Pengembangan:</b> batch bersama yang lebih besar. Heun menghemat 2,5× evaluasi skor, cukup untuk batch 2.500 titik dengan biaya yang sama seperti paper.</p></div>
+        </div>
+    </div>
+    <aside class="notes">Kami juga jujur soal keterbatasan. Di MINIBOONE perbaikannya kecil, dan sampelnya sedikit lebih dekat ke data latih, karena satu batch 1000 titik terlalu sedikit untuk 43 dimensi. Di HEPMASS sebarannya membaik tetapi belum sampai 1. Langkah berikutnya: waktu yang dihemat Heun bisa dipakai untuk batch bersama yang lebih besar dengan biaya total yang sama seperti paper.</aside>
+</section>
+
+<!-- ============ 22. PENUTUP ============ -->
+<section class="slide" data-section="Penutup">
+    <div class="field" data-shape="ring" style="left:1160px; top:150px; width:660px; height:700px"></div>
+    <div class="frame" style="right:820px; justify-content:center; gap:40px">
+        <h1 class="reveal" style="--i:0">Terima kasih</h1>
+        <p class="lead reveal" style="--i:1; font-size:34px">Sekarang demo aplikasinya: lintasan ODE secara langsung, data sintetis, penyeimbangan kelas, dan perbandingan replikasi vs modifikasi.</p>
+        <p class="eq reveal" style="--i:2; font-size:28px; color:var(--orange-t)">streamlit run app.py</p>
+        <p class="small reveal" style="--i:3">Liu, Yang, Zhang, Bao, Cao, Zhang (2024). Diffusion-Model-Assisted Supervised Learning of Generative Models for Density Estimation. JMLMC 5(1): 25–38.</p>
+    </div>
+    <aside class="notes">Terima kasih. Kami lanjutkan dengan demo aplikasi Streamlit, lalu tanya jawab.</aside>
+</section>
+
+</main>
+</div>
+
+<div id="progress"></div>
+<div id="notesPanel" aria-live="polite"></div>
+<div class="edit-hotzone"></div>
+<button class="edit-toggle" id="editToggle" title="Mode edit (E)">Edit</button>
+
+<script>
+/* ===========================================
+   DOT FIELDS: each dot starts as a Gaussian draw (t = 1) and flows to a data shape (t = 0)
+   =========================================== */
+let seed = 7;
+const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const gauss = () => Math.sqrt(-2 * Math.log(rand() + 1e-9)) * Math.cos(2 * Math.PI * rand());
+const SHAPES = {
+    ring: (k, R) => { const th = 2 * Math.PI * (k % 6) / 6; return [R * Math.cos(th) + gauss() * R * .1, R * Math.sin(th) + gauss() * R * .1]; },
+    moons: (k, R) => { const t = Math.PI * rand(), a = k % 2 ? 1 : -1;
+        return [a * (R * .5 - R * Math.cos(t) * .9) + gauss() * R * .05, a * (R * .2 - R * Math.sin(t) * .9) + gauss() * R * .05]; },
+    spiral: (k, R) => { const t = Math.sqrt(rand()) * 3 * Math.PI, a = k % 2 ? 1 : -1;
+        return [a * -Math.cos(t) * t * R / 9.5 + gauss() * R * .03, a * Math.sin(t) * t * R / 9.5 + gauss() * R * .03]; },
+};
+document.querySelectorAll('.field').forEach(f => {
+    const R = Math.min(f.offsetWidth, f.offsetHeight) * .42, shape = SHAPES[f.dataset.shape];
+    for (let k = 0; k < 420; k++) {
+        const [x, y] = shape(k, R), b = document.createElement('b');
+        if (k % 23 === 0) b.className = 'o';
+        b.style.setProperty('--x0', `${gauss() * R * .45}px`); b.style.setProperty('--y0', `${gauss() * R * .45}px`);
+        b.style.setProperty('--x1', `${x}px`); b.style.setProperty('--y1', `${y}px`);
+        b.style.setProperty('--d', `${Math.floor(rand() * 600)}ms`);
+        f.appendChild(b);
+    }
+});
+
+/* ===========================================
+   SLIDE PRESENTATION CONTROLLER
+   Arrows / Space / PageUp / PageDown / Home / End, wheel, swipe.
+   F = fullscreen, N = speaker notes, E = edit mode.
+   =========================================== */
+class SlidePresentation {
+    constructor() {
+        this.slides = [...document.querySelectorAll('.slide')];
+        this.stage = document.getElementById('deckStage');
+        this.notes = document.getElementById('notesPanel');
+        this.addChrome();
+        this.setupStageScale();
+        this.setupNav();
+        const start = parseInt(location.hash.slice(1), 10);
+        this.show(Number.isFinite(start) ? start - 1 : 0);
+    }
+
+    addChrome() {
+        const n = this.slides.length, pad = i => String(i).padStart(2, '0');
+        this.slides.forEach((s, i) => {
+            s.insertAdjacentHTML('afterbegin', `<div class="chrome"><span>KELOMPOK 13 · UAS MACHINE LEARNING</span><span>${pad(i + 1)} / ${pad(n)}</span></div>`);
+            if (i > 0) s.insertAdjacentHTML('beforeend', `<div class="section-tag">${s.dataset.section}</div>`);
+            s.setAttribute('aria-label', `Slide ${i + 1} dari ${n}`);
+        });
+    }
+
+    setupStageScale() {
+        const scale = () => {
+            const f = Math.min(innerWidth / 1920, innerHeight / 1080);
+            this.stage.style.transform = `translate(${(innerWidth - 1920 * f) / 2}px, ${(innerHeight - 1080 * f) / 2}px) scale(${f})`;
+        };
+        scale();
+        addEventListener('resize', scale);
+    }
+
+    setupNav() {
+        document.addEventListener('keydown', e => {
+            if (document.body.classList.contains('editing') && e.target.isContentEditable) return;
+            if (['ArrowRight', 'ArrowDown', ' ', 'PageDown', 'Enter'].includes(e.key)) { e.preventDefault(); this.show(this.i + 1); }
+            else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); this.show(this.i - 1); }
+            else if (e.key === 'Home') this.show(0);
+            else if (e.key === 'End') this.show(this.slides.length - 1);
+            else if (e.key === 'f' || e.key === 'F') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+            else if (e.key === 'n' || e.key === 'N') { this.notes.classList.toggle('show'); this.fillNotes(); }
+        });
+        let lock = 0;
+        addEventListener('wheel', e => {
+            if (Date.now() < lock || Math.abs(e.deltaY) < 20) return;
+            lock = Date.now() + 700;
+            this.show(this.i + (e.deltaY > 0 ? 1 : -1));
+        }, { passive: true });
+        let x0 = null;
+        addEventListener('touchstart', e => { x0 = e.touches[0].clientX; }, { passive: true });
+        addEventListener('touchend', e => {
+            if (x0 === null) return;
+            const dx = e.changedTouches[0].clientX - x0;
+            if (Math.abs(dx) > 40) this.show(this.i + (dx < 0 ? 1 : -1));
+            x0 = null;
+        });
+    }
+
+    show(i) {
+        this.i = Math.max(0, Math.min(i, this.slides.length - 1));
+        this.slides.forEach((s, k) => { s.classList.toggle('active', k === this.i); s.classList.toggle('visible', k === this.i); });
+        document.getElementById('progress').style.width = `${100 * (this.i + 1) / this.slides.length}%`;
+        history.replaceState(null, '', `#${this.i + 1}`);
+        this.fillNotes();
+    }
+
+    fillNotes() {
+        const a = this.slides[this.i].querySelector('.notes');
+        this.notes.textContent = a ? a.textContent : '';
+    }
+}
+const deck = new SlidePresentation();
+
+/* ===========================================
+   INLINE EDITING: E toggles; edits are kept in this browser (localStorage);
+   Ctrl+S downloads the edited deck as a new HTML file.
+   =========================================== */
+const editor = {
+    key: 'kelompok13-uas-deck-v1',
+    isActive: false,
+    targets: () => document.querySelectorAll('.slide h1, .slide h2, .slide h3, .slide p, .slide td, .slide th'),
+    toggleEditMode() {
+        this.isActive = !this.isActive;
+        document.body.classList.toggle('editing', this.isActive);
+        document.getElementById('editToggle').classList.toggle('active', this.isActive);
+        this.targets().forEach(el => el.contentEditable = this.isActive ? 'true' : 'false');
+        if (!this.isActive) this.save();
+    },
+    save() {
+        try { localStorage.setItem(this.key, JSON.stringify([...this.targets()].map(el => el.innerHTML))); } catch (e) {}
+    },
+    restore() {
+        let saved = null;
+        try { saved = JSON.parse(localStorage.getItem(this.key)); } catch (e) {}
+        const els = this.targets();
+        if (saved && saved.length === els.length) els.forEach((el, k) => el.innerHTML = saved[k]);
+    },
+    download() {
+        this.save();
+        const clone = document.documentElement.cloneNode(true);
+        clone.querySelectorAll('[contenteditable]').forEach(el => el.removeAttribute('contenteditable'));
+        clone.querySelectorAll('.chrome, .section-tag, .field b').forEach(el => el.remove());
+        clone.querySelector('body').classList.remove('editing');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob(['<!DOCTYPE html>\n' + clone.outerHTML], { type: 'text/html' }));
+        a.download = 'presentasi-edit.html';
+        a.click();
+    },
+};
+editor.restore();
+document.addEventListener('input', () => editor.save());
+document.addEventListener('keydown', e => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); editor.download(); }
+    else if ((e.key === 'e' || e.key === 'E') && !e.target.isContentEditable) editor.toggleEditMode();
+});
+const hotzone = document.querySelector('.edit-hotzone'), editToggle = document.getElementById('editToggle');
+let hideTimeout = null;
+const hideSoon = () => { hideTimeout = setTimeout(() => { if (!editor.isActive) editToggle.classList.remove('show'); }, 400); };
+hotzone.addEventListener('mouseenter', () => { clearTimeout(hideTimeout); editToggle.classList.add('show'); });
+hotzone.addEventListener('mouseleave', hideSoon);
+editToggle.addEventListener('mouseenter', () => clearTimeout(hideTimeout));
+editToggle.addEventListener('mouseleave', hideSoon);
+hotzone.addEventListener('click', () => editor.toggleEditMode());
+editToggle.addEventListener('click', () => editor.toggleEditMode());
+</script>
+</body>
+</html>

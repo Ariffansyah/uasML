@@ -12,6 +12,8 @@ Kami mengimplementasikan ulang metode dari paper di atas dari nol dengan PyTorch
 
 Inti metodenya: model difusi dipakai **bukan** sebagai generator, melainkan sebagai **mesin pembuat label**. Label itu kemudian dipakai untuk melatih jaringan saraf biasa (MLP) dengan loss MSE, persis seperti regresi biasa.
 
+Selain mereplikasi, kami menemukan penyebab sebaran generator menyusut pada data berdimensi tinggi (Bagian 5.4) dan menambahkan **dua modifikasi** yang tetap memakai inti metode paper (Bagian 5.5–5.7): batch referensi skor bersama, yang dipakai otomatis hanya jika label tidak konsisten, dan solver ODE Heun. Hasilnya, KL HEPMASS turun 61% dan pelabelan 2,8–3,2× lebih cepat di semua dataset.
+
 ---
 
 ## 2. Masalah yang Diselesaikan Paper
@@ -118,6 +120,9 @@ Catatan penting: $x_m$ **bukan** salinan data asli, melainkan sampel baru yang m
 | `train.py` | Eksperimen Bagian 4 paper: membuat label, melatih generator, menghitung metrik, dan menyimpan gambar ke `runs/<nama>/`. |
 | `app.py` | Aplikasi Streamlit (Playground, Synthetic data, Class balancing, Paper reproduction). |
 | `ablation_refs.py` | Eksperimen perbaikan pada Bagian 5.5 (pengaruh batch referensi skor terhadap generator). |
+| `ablation_solver.py` | Eksperimen solver ODE pada Bagian 5.6 (Euler vs Heun). |
+| `compare.py` | Perbandingan replikasi vs versi modifikasi (`train.py --mod`) pada Bagian 5.7. |
+| `presentasi/` | Slide presentasi (`index.html`, buka di browser; jalan offline) dan cadangan PDF-nya. |
 | `balance_experiment.py` | Eksperimen penyeimbangan kelas pada Bagian 7.3 (generator difusi vs SMOTE, class weights, dll.). |
 
 Seluruh kode berjalan di **CPU** (laptop AMD Ryzen 5 6600H, 6 core). Paper memakai GPU NVIDIA RTX A5000.
@@ -195,12 +200,13 @@ Generator adalah MLP dengan aktivasi tanh. Dioptimasi dengan Adam dan jadwal lea
 
 ### 4.3 Verifikasi implementasi
 
-`python sgm.py` menjalankan dua uji otomatis:
+`python sgm.py` menjalankan tiga uji otomatis:
 
 1. **Uji skor.** Jika data $\sim \mathcal{N}(0, I)$, maka $Z_t \sim \mathcal{N}(0, (\alpha_t^2 + \beta_t^2) I)$ dan skor eksaknya $-z/(\alpha_t^2 + \beta_t^2)$. Estimasi Monte Carlo kami harus mendekati nilai eksak ini dengan galat relatif < 5% pada $t = 0{,}2;\ 0{,}5;\ 0{,}9$.
 2. **Uji label.** Untuk data campuran dua Gaussian, label hasil ODE harus punya rata-rata dan simpangan baku yang sama dengan data (toleransi 0,15).
+3. **Uji solver.** Heun 100 langkah harus mendarat di titik yang sama dengan Euler 500 langkah (median selisih < 0,05).
 
-Kedua uji lulus.
+Ketiga uji lulus.
 
 ### 4.4 Dataset dan preprocessing
 
@@ -356,6 +362,58 @@ Kesimpulan:
 4. **Tidak ada setup yang menyalin data latih** (rasio penyalinan ≈ 1,0), dan KL terhadap data uji sama dengan terhadap data latih. Perbaikan B bukan hasil menghafal data latih.
 5. **Perbaikannya baru sebagian.** Simpangan baku 0,85 masih di bawah 1. Dengan batch bersama, label memang konsisten, tetapi pemetaan $y \to x$ di 21 dimensi sangat rumit (bobot skor terpusat pada titik referensi terdekat), sehingga MLP masih memperhalusnya.
 
+### 5.6 Eksperimen perbaikan: solver ODE orde dua (Heun)
+
+Pelabelan adalah tahap termahal (Bagian 5.3), dan hampir seluruh biayanya adalah evaluasi skor: satu evaluasi per langkah Euler, 500 langkah per lintasan. Paper memakai Euler eksplisit, padahal ODE (13) boleh diselesaikan dengan solver apa pun. Kami mencoba **metode Heun** (Runge–Kutta orde 2): setiap langkah memakai dua evaluasi skor, tetapi galatnya turun sebanding $\Delta t^2$, bukan $\Delta t$.
+
+$$\tilde z = z - \Delta t\, f(z, t), \qquad z \leftarrow z - \tfrac{\Delta t}{2}\left[f(z, t) + f(\tilde z, t - \Delta t)\right]$$
+
+dengan $f(z, t) = b(t) z - \tfrac12 \sigma^2(t) S(z, t)$ adalah ruas kanan ODE (13).
+
+Pengujian (`ablation_solver.py`): 3000 vektor $y$ dan satu batch referensi yang sama untuk semua solver, sehingga perbedaannya murni galat integrasi. Solusi acuan adalah Heun 1000 langkah. Galat = median $\lVert x - x_{\text{acuan}} \rVert / \lVert x_{\text{acuan}} \rVert$.
+
+| Solver | Langkah | Evaluasi skor | Waktu POWER | Galat POWER | Waktu HEPMASS | Galat HEPMASS |
+|---|---|---|---|---|---|---|
+| Euler (paper) | 500 | 500 | 4,7 s | 0,32% | 3,2 s | 0,27% |
+| Euler | 100 | 100 | 1,0 s | 1,59% | 0,8 s | 1,37% |
+| **Heun** | **100** | **200** | **1,9 s** | **0,38%** | **1,3 s** | **0,35%** |
+| Heun | 250 | 500 | 4,6 s | 0,05% | 3,5 s | 0,05% |
+
+Heun 100 langkah memberi galat yang setara dengan Euler 500 langkah dengan **2,5× lebih sedikit evaluasi skor**. Dengan jumlah evaluasi yang sama (Heun 250), galatnya 6× lebih kecil. KL marjinal label tidak berubah di semua setting (POWER ≈ 0,021, HEPMASS ≈ 0,006), karena galat integrasi jauh lebih kecil daripada galat Monte Carlo dari skor itu sendiri.
+
+### 5.7 Versi modifikasi skala penuh
+
+Kedua perbaikan digabung menjadi versi modifikasi (`train.py --mod`, hasil di `runs/<nama>_mod/`, perbandingan dengan `compare.py`). Skor tanpa pelatihan, ODE, arsitektur MLP, loss MSE, dan semua hyperparameter lain tetap sama dengan replikasi.
+
+1. **Solver Heun 100 langkah** di semua dataset (Bagian 5.6).
+2. **Batch referensi bersama, hanya jika diperlukan.** Percobaan pertama kami memakai batch bersama di semua dataset. HEPMASS membaik, tetapi POWER justru memburuk (KL generator 0,0157 → 0,0266, KL label 0,0065 → 0,0282). Satu batch hanya mewakili 1.000 titik data, sedangkan 40 batch acak pada versi asli mewakili ±40.000 titik. Di dimensi rendah label versi asli sudah konsisten, sehingga batch bersama hanya membawa kerugian. Karena itu `train.py --mod` mengukur dulu inkonsistensi label dari data latih (`sgm.inconsistency`: 1.000 vektor $y$ dijalankan dengan dua batch acak berbeda, seperti Bagian 5.4) dan memakai batch bersama hanya jika inkonsistensinya di atas 20%.
+
+| Dataset | Inkonsistensi label | Batch bersama |
+|---|---|---|
+| POWER | 6% | tidak |
+| GAS | 3% | tidak |
+| HEPMASS | 42% | ya |
+| MINIBOONE | 31% | ya |
+
+Angkanya sedikit berbeda dari Bagian 5.4 karena memakai $y$ dan batch acak yang lain. Ambang 20% memisahkan kedua kelompok dengan jelas.
+
+Hasil skala penuh (200.000 label, 100 epoch; rasio penyalinan seperti Bagian 5.5):
+
+| Dataset | KL generator | KL vs data uji | Std generator | Waktu pelabelan | Rasio penyalinan |
+|---|---|---|---|---|---|
+| POWER (6-D) | 0,0157 → 0,0155 | 0,0179 → 0,0181 | 0,98 → 0,99 | 338 s → 119 s | 1,73 → 1,66 |
+| GAS (8-D) | 0,0061 → 0,0059 | 0,0058 → 0,0051 | 0,97 → 0,97 | 357 s → 115 s | 6,16 → 5,90 |
+| HEPMASS (21-D) | 0,1103 → **0,0429** | 0,1101 → **0,0432** | 0,79 → **0,87** | 385 s → 119 s | 0,96 → 0,97 |
+| MINIBOONE (43-D) | 0,0241 → 0,0216 | 0,0250 → 0,0221 | 0,89 → 0,90 | 320 s → 113 s | 0,88 → 0,82 |
+
+Kesimpulan:
+
+1. **Pelabelan 2,8–3,2× lebih cepat di semua dataset**, karena Heun hanya butuh 200 evaluasi skor per lintasan, bukan 500.
+2. **POWER dan GAS:** kualitasnya sama dengan replikasi (selisih KL dalam batas variasi acak), hanya lebih cepat.
+3. **HEPMASS: KL generator turun 61%** (0,110 → 0,043), baik terhadap data latih maupun data uji, dan simpangan baku naik 0,79 → 0,87. Hasil ini lebih baik daripada ablation skala ¼ (0,053), yang memakai label 4× lebih sedikit dan 60 epoch.
+4. **MINIBOONE hanya membaik sedikit** (KL −10%). Data latihnya hanya 29.556 baris di 43 dimensi, dan batch bersama 1.000 titik mencakup terlalu sedikit data (KL label naik 0,0028 → 0,0174). Kini kualitas label, bukan konsistensinya, yang membatasi generator. Sampelnya juga sedikit lebih dekat ke data latih (rasio penyalinan 0,88 → 0,82).
+5. Rasio penyalinan di atas 1 pada POWER dan GAS berarti sampel lebih jauh dari data latih daripada data uji asli (GAS adalah deret waktu, sehingga baris uji sangat mirip baris latih). Tidak ada tanda menyalin data, kecuali sedikit pada MINIBOONE.
+
 ---
 
 ## 6. Perbedaan dengan Paper (Ringkasan)
@@ -367,6 +425,7 @@ Kesimpulan:
 5. Dataset 2D "Diffeqml" diganti `checkerboard`.
 6. HEPMASS 21 dimensi (loader resmi), bukan 11 seperti tertulis di paper.
 7. KL marjinal dinormalisasi ulang pada grid; kami juga melaporkan KL terhadap data uji.
+8. **Versi modifikasi** (opsional, `train.py --mod`): solver Heun 100 langkah dan batch referensi bersama otomatis (Bagian 5.7). Hasil replikasi murni tetap ada di `runs/<nama>/`.
 
 ---
 
@@ -391,7 +450,7 @@ Pengguna mengunggah file CSV (atau memakai contoh dataset California Housing, 20
 1. Membaca CSV dengan pemisah `,` maupun `;` (Excel dengan pengaturan bahasa Indonesia menyimpan CSV dengan `;`), lalu mengambil kolom numerik saja (kolom non-numerik, konstan, dan baris kosong dibuang).
 2. Menyisihkan 20% baris sebagai data "tak terlihat" untuk uji privasi dan uji kegunaan.
 3. **Mentransformasi log** kolom yang semua nilainya positif dan sangat miring ke kanan (skewness > 1, misalnya nilai laboratorium atau harga), lalu menormalisasi semua kolom.
-4. Membuat label dengan ODE difusi dan melatih generator.
+4. Membuat label dengan ODE difusi versi modifikasi (Heun 100 langkah; batch referensi bersama hanya jika inkonsistensi label di atas 20%, Bagian 5.7) dan melatih generator.
 5. Membuat baris sintetis, mengembalikannya ke skala asli (termasuk membalik transformasi log), memotongnya (clip) ke rentang data asli, dan membulatkan kolom yang aslinya bilangan bulat.
 6. Menampilkan laporan kualitas, uji kegunaan, dan tombol unduh CSV sintetis.
 
@@ -405,17 +464,19 @@ Laporan kualitas berisi:
 - Tabel rata-rata dan simpangan baku per kolom, histogram per kolom, dan scatter plot pasangan kolom (secara default pasangan dengan korelasi terkuat).
 - **Uji kegunaan (*train on synthetic, test on real*):** pengguna memilih satu kolom sebagai target. Random forest dilatih sekali dengan baris asli dan sekali dengan baris sintetis, lalu keduanya memprediksi target pada 20% baris asli yang tidak pernah dilihat generator. Metriknya dipilih otomatis: AUC untuk target biner, akurasi untuk target dengan ≤ 10 kelas, dan $R^2$ untuk target kontinu. Jika skor dari data sintetis mendekati skor dari data asli, data sintetis bisa menggantikan data asli untuk melatih model.
 
-Contoh hasil pada California Housing dengan pengaturan default: selisih korelasi rata-rata **0,023**, dan median jarak baris sintetis ke data latih **0,45** dibandingkan **0,35** untuk baris asli yang belum pernah dilihat. Artinya baris sintetis tidak lebih dekat ke data latih daripada data baru yang wajar, jadi model tidak menyalin data. Scatter plot Longitude–Latitude sintetis juga membentuk peta California.
+Contoh hasil pada California Housing dengan pengaturan default (±30 detik di CPU): selisih korelasi rata-rata **0,034**, dan median jarak baris sintetis ke data latih **0,62** dibandingkan **0,57** untuk baris asli yang belum pernah dilihat. Versi solver lama (Euler 200 langkah) memberi kualitas yang setara pada 3 seed yang sama (0,033–0,037 vs 0,034–0,038) dengan waktu yang sama. Artinya baris sintetis tidak lebih dekat ke data latih daripada data baru yang wajar, jadi model tidak menyalin data. Scatter plot Longitude–Latitude sintetis juga membentuk peta California.
 
-**Contoh pada data medis: Heart Failure Clinical Records** (UCI, 299 pasien, 13 kolom; `heart_failure.csv`). Hasil dengan pengaturan default:
+**Contoh pada data medis: Heart Failure Clinical Records** (UCI, 299 pasien, 13 kolom; `heart_failure.csv`). Hasil dengan pengaturan default, rata-rata 3 run (seed 0–2):
 
 | Aspek | Hasil |
 |---|---|
-| Rata-rata kolom dan persentase biner | Mirip data asli: meninggal 32,1% → 30,1%, laki-laki 64,9% → 63,5%, merokok 32,1% → 31,4% |
-| Selisih korelasi rata-rata | 0,051 (korelasi terpenting, `time` vs `DEATH_EVENT`: −0,53 → −0,52) |
+| Rata-rata kolom dan persentase biner | Mirip data asli: meninggal 32,1% → 29,9%, laki-laki 64,9% → 61,3%, merokok 32,1% → 30,2% |
+| Selisih korelasi rata-rata | 0,046 (korelasi terpenting, `time` vs `DEATH_EVENT`: −0,53 → −0,52) |
 | Penumpukan nilai di minimum `creatinine_phosphokinase` | 36 baris sebelum transformasi log → 0 baris sesudahnya |
-| Uji kegunaan (prediksi kematian, random forest) | AUC 0,911 jika dilatih dengan data asli vs **0,892** jika dilatih dengan data sintetis |
-| Uji privasi | Tidak ada salinan persis, tetapi jarak ke baris latih terdekat 23% lebih kecil daripada pasien asli yang tidak terlihat (1,63 vs 2,12), sehingga aplikasi memberi peringatan |
+| Uji kegunaan (prediksi kematian, random forest) | AUC 0,917 jika dilatih dengan data asli vs **0,870** (rentang 0,845–0,897) jika dilatih dengan data sintetis |
+| Uji privasi | Tidak ada salinan persis, tetapi jarak ke baris latih terdekat 24% lebih kecil daripada pasien asli yang tidak terlihat (1,61 vs 2,12), sehingga aplikasi memberi peringatan |
+
+AUC data sintetis cukup bervariasi antar-run karena data latihnya kecil (239 pasien). Solver lama (Euler 200 langkah) memberi 0,878–0,892 pada seed yang sama; selisihnya lebih kecil daripada variasi antar-seed.
 
 Kesimpulannya, data sintetis hampir sama bergunanya dengan data asli untuk memprediksi kematian pasien. Namun pada dataset sekecil ini (239 pasien untuk pelatihan), label difusi berada dekat dengan pasien asli, jadi data sintetis belum boleh dianggap anonim. **Melindungi privasi pada dataset medis yang kecil lebih sulit**, dan aplikasi mendeteksi serta memperingatkan hal ini.
 
@@ -435,7 +496,7 @@ Skenario 80/20, random forest:
 | Class weights | 0,686 | 0,777 | 0,726 | 0,795 |
 | Random oversampling | 0,569 | 0,821 | 0,666 | 0,754 |
 | SMOTE | 0,631 | 0,812 | 0,705 | 0,779 |
-| **Generator difusi** | **0,724** | 0,770 | **0,743** | **0,809** |
+| **Generator difusi** | **0,728** | 0,767 | **0,743** | **0,809** |
 
 Skenario 80/20, logistic regression:
 
@@ -445,21 +506,21 @@ Skenario 80/20, logistic regression:
 | Class weights | 0,734 | 0,649 | **0,687** | **0,771** |
 | Random oversampling | 0,721 | 0,640 | 0,676 | 0,763 |
 | SMOTE | 0,693 | 0,644 | 0,664 | 0,753 |
-| Generator difusi | 0,697 | 0,639 | 0,664 | 0,753 |
+| Generator difusi | 0,690 | 0,637 | 0,660 | 0,750 |
 
 Perbandingan berpasangan (pada pembagian data yang sama) antara generator difusi dan metode lain, untuk F1:
 
 | Skenario | Model | vs tanpa penyeimbangan | vs class weights | vs SMOTE | Kenaikan recall vs tanpa penyeimbangan |
 |---|---|---|---|---|---|
-| 80/20 | Random forest | +0,106 (menang 9/10) | +0,016 (5/10) | +0,037 (7/10) | +0,217 |
-| 80/20 | Logistic regression | +0,074 (7/10) | −0,023 (3/10) | ±0,000 (4/10) | +0,224 |
-| Alami (32%) | Random forest | +0,026 (8/10) | −0,008 (4/10) | −0,021 (2/10) | +0,093 |
-| Alami (32%) | Logistic regression | −0,012 (4/10) | −0,005 (4/10) | −0,004 (4/10) | +0,079 |
+| 80/20 | Random forest | +0,106 (menang 9/10) | +0,016 (5/10) | +0,037 (7/10) | +0,221 |
+| 80/20 | Logistic regression | +0,069 (7/10) | −0,027 (3/10) | −0,004 (3/10) | +0,217 |
+| Alami (32%) | Random forest | +0,024 (7/10) | −0,009 (2/10) | −0,023 (2/10) | +0,086 |
+| Alami (32%) | Logistic regression | −0,011 (4/10) | −0,004 (4/10) | −0,003 (4/10) | +0,079 |
 
 Kesimpulan:
 
 1. **Pada ketidakseimbangan yang kuat (80/20), penyeimbangan dengan generator difusi jelas membantu.** Tanpa penyeimbangan, model melewatkan sekitar separuh pasien yang meninggal (recall 0,47–0,51). Dengan generator difusi, recall naik sekitar 0,22 dan F1 naik 0,07–0,11.
-2. **Generator difusi setara atau lebih baik dari SMOTE.** Dengan random forest, generator difusi memberi F1 dan balanced accuracy tertinggi dari kelima metode (menang dari SMOTE di 7 dari 10 pembagian). Dengan logistic regression hasilnya sama dengan SMOTE.
+2. **Generator difusi setara atau lebih baik dari SMOTE.** Dengan random forest, generator difusi memberi F1 dan balanced accuracy tertinggi dari kelima metode (menang dari SMOTE di 7 dari 10 pembagian). Dengan logistic regression hasilnya setara dengan SMOTE (selisih F1 −0,004).
 3. **Generator difusi bukan solusi ajaib.** *Class weights*, yang jauh lebih sederhana, memberi hasil yang sebanding (lebih baik dengan logistic regression).
 4. **Pada rasio alami (32%), penyeimbangan hampir tidak berpengaruh** untuk metode apa pun, karena ketidakseimbangannya terlalu ringan.
 5. Seperti yang diharapkan, menaikkan recall selalu disertai turunnya precision. AUC hampir tidak berubah (0,84–0,91), karena penyeimbangan menggeser ambang keputusan, bukan kemampuan model mengurutkan pasien berdasarkan risiko.
@@ -476,7 +537,7 @@ Contoh hasil di aplikasi (rata-rata 5 pembagian): pada data gagal jantung yang d
 
 ### 7.4 Paper reproduction
 
-Menampilkan hasil `train.py` untuk semua dataset dalam bentuk tabel seperti Tabel 1 paper (waktu pelabelan, waktu latih, waktu sampling, KL rata-rata, cross entropy) beserta gambar hasilnya.
+Menampilkan perbandingan replikasi vs versi modifikasi (tabel dan grafik dari `compare.py`, plus detail per dimensi), lalu hasil `train.py` untuk semua run dalam bentuk tabel seperti Tabel 1 paper (waktu pelabelan, waktu latih, waktu sampling, KL rata-rata, simpangan baku, cross entropy) beserta gambar hasilnya.
 
 ---
 
@@ -495,12 +556,19 @@ python3.12 -m venv .venv
 .venv/bin/python train.py gaussians moons spirals checkerboard   # ±1 menit
 .venv/bin/python train.py power gas hepmass miniboone            # ±1 jam di CPU
 
+# Versi modifikasi (Bagian 5.7): batch referensi bersama + solver Heun, hasil di runs/<nama>_mod/
+.venv/bin/python train.py power gas hepmass miniboone --mod   # ±40 menit di CPU
+.venv/bin/python compare.py                                   # tabel dan grafik replikasi vs modifikasi
+
 # Eksperimen tambahan
 .venv/bin/python ablation_refs.py        # Bagian 5.5, ±15 menit
+.venv/bin/python ablation_solver.py      # Bagian 5.6, ±2 menit
 .venv/bin/python balance_experiment.py   # Bagian 7.3, ±2 menit (butuh heart_failure.csv)
 
 # Aplikasi
 .venv/bin/streamlit run app.py
+
+# Presentasi: buka presentasi/index.html di browser (panah/spasi = pindah slide, F = layar penuh, N = catatan pembicara)
 ```
 
 Petunjuk mengunduh dataset UCI ada di `README.md`.
@@ -509,7 +577,7 @@ Petunjuk mengunduh dataset UCI ada di `README.md`.
 
 ## 9. Keterbatasan dan Pengembangan Lanjutan
 
-- **Dimensi tinggi.** Estimasi skor Monte Carlo dengan 1000 titik referensi membuat label tidak konsisten antar-potongan pada data 21–43 dimensi, sehingga sebaran generator menyusut (std 0,76–0,96 pada HEPMASS dan MINIBOONE; lihat Bagian 5.4). Label hasil ODE-nya sendiri tetap akurat. Memakai satu batch referensi bersama mengurangi masalah ini (KL HEPMASS turun hampir setengahnya, Bagian 5.5), tetapi belum menghilangkannya.
+- **Dimensi tinggi.** Estimasi skor Monte Carlo dengan 1000 titik referensi membuat label tidak konsisten antar-potongan pada data 21–43 dimensi, sehingga sebaran generator menyusut (Bagian 5.4). Versi modifikasi menurunkan KL HEPMASS 61% (Bagian 5.7), tetapi simpangan bakunya baru 0,87, dan MINIBOONE hanya membaik 10% karena batch bersama 1.000 titik terlalu sedikit untuk 43 dimensi. Pengembangan berikutnya: batch bersama yang lebih besar. Heun menghemat 2,5× evaluasi skor, cukup untuk batch 2.500 titik dengan biaya total yang sama seperti paper.
 - **Ekor distribusi yang berat.** Tanpa transformasi log, nilai ekstrem yang langka hilang dan nilai kecil menumpuk di minimum (contoh: AveOccup pada California Housing, simpangan baku sintetis 1,40 vs 10,39 asli). Transformasi log (Bagian 7.2) menghilangkan penumpukan dan memperbaiki sebagian ekor, tetapi nilai yang sangat langka tetap sulit direproduksi (maksimum `serum_creatinine` pada data gagal jantung: 9,4 asli vs 6,8 sintetis).
 - **Kolom diskret/kategorikal** belum didukung secara khusus (hanya dibulatkan).
 - **Pengembangan:** perbandingan langsung dengan normalizing flow atau GAN pada dataset yang sama; augmentasi data kelas minoritas untuk klasifikasi tidak seimbang; menjalankan pelabelan di GPU.
