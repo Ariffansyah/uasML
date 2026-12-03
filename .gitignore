@@ -15,4 +15,3 @@ balanced.csv
 
 # The paper is the publisher's copyrighted PDF: cite it rather than redistribute it
 *.pdf
-!presentasi/presentasi.pdf

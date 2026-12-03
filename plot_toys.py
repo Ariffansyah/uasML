@@ -1,5 +1,5 @@
-"""Slide figure presentasi/img/toys.png: scatter + contour of q, the KDE that H (cross entropy) is computed from.
-Usage: python plot_toys.py presentasi/img/toys.png   (needs runs/<toy>/ from train.py)"""
+"""2D figure: scatter + contour of q, the KDE that H (cross entropy) is computed from.
+Usage: python plot_toys.py toys.png   (needs runs/<toy>/ from train.py)"""
 import json, sys
 import numpy as np, torch
 import matplotlib
