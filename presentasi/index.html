@@ -149,6 +149,22 @@ table.data td.name { color: var(--ink); font-weight: 500; }
 .reveal { opacity: 0; transform: translateY(28px); transition: opacity .7s var(--ease), transform .7s var(--ease); transition-delay: calc(var(--i, 0) * 110ms + 80ms); }
 .slide.visible .reveal { opacity: 1; transform: none; }
 
+/* === FORMULA SLIDES: each equation with its number, then what it is for and why it has that form === */
+.eqs { display: flex; flex-direction: column; gap: 8px; padding: 28px 44px; }
+.eqs > div { display: flex; justify-content: space-between; align-items: baseline; gap: 40px; }
+.eqs .eq { font-size: 34px; }
+.eqs .tag { font: 400 22px var(--mono); color: var(--mute); white-space: nowrap; }
+.eqs .sym { font: 400 23px/1.5 var(--mono); color: var(--mute); margin-top: 8px; }
+.eqs .say { font: 400 31px/1.4 var(--sans); color: var(--ink); }
+sub, sup { font-size: .65em; line-height: 0; }
+.trio.why > div { padding-top: 22px; gap: 10px; }
+.trio.why .k, .defs .k { font: 500 20px var(--mono); letter-spacing: 2.5px; color: var(--orange-t); }
+.trio.why p:not(.k):not(.big), .defs p:not(.k) { font-size: 28px; line-height: 1.42; }
+.defs { display: grid; grid-template-columns: 210px 1fr; gap: 20px 32px; align-items: baseline; }
+.defs.stack { grid-template-columns: 1fr; gap: 8px; }
+.defs.stack .k:not(:first-child) { margin-top: 18px; }
+table.data.tight td { padding: 13px 24px 13px 0; }
+
 /* === SPEAKER NOTES (press N) and progress, outside the slide design === */
 .notes { display: none; }
 #notesPanel { position: fixed; left: 24px; right: 24px; bottom: 24px; max-height: 38vh; overflow: auto; z-index: 1001; display: none;
@@ -175,121 +191,123 @@ body.editing [contenteditable="true"] { outline: 2px dashed #EB683499; outline-o
     <div class="frame" style="right:820px; gap:40px">
         <p class="eq reveal" style="--i:0; color:var(--orange-t)">x = F(y),   y ~ N(0, I)</p>
         <h1 class="reveal" style="--i:1">Model generatif terawasi dengan <i>label dari model difusi</i></h1>
-        <p class="lead reveal" style="--i:2; font-size:32px">Replikasi Liu dkk. (2024), JMLMC 5(1): 25–38, ditambah dua modifikasi yang memperbaiki hasilnya pada data berdimensi tinggi.</p>
+        <p class="lead reveal" style="--i:2; font-size:32px">Replikasi Liu dkk. (2024), JMLMC 5(1): 25–38: metode jurnal, hasil implementasi, dan modifikasi.</p>
         <div class="reveal mono" style="--i:3; font-size:24px; line-height:1.7; color:var(--body); margin-top:auto">
             Mohammad Ariffansyah · 24051204099<br>
             Ananda Whisnu Nur Hidayat · 24051204096<br>
             Josua Moreno Silitonga · 24051204091
         </div>
     </div>
-    <aside class="notes">Salam pembuka. Kami Kelompok 13. Kami mereplikasi paper Liu dkk. 2024 tentang model generatif yang dilatih secara terawasi dengan label dari model difusi, lalu menambahkan dua modifikasi. Animasi di kanan adalah inti paper: titik noise Gaussian dibawa oleh ODE menjadi data.</aside>
+    <aside class="notes">Kelompok 13. Topik: replikasi paper Liu dkk. 2024 tentang model generatif yang dilatih secara terawasi dengan label dari model difusi. Animasi di kanan menggambarkan inti paper: titik noise Gaussian dibawa oleh ODE menjadi data.</aside>
 </section>
 
-<!-- ============ 2. MASALAH ============ -->
-<section class="slide" data-section="Masalah">
+<!-- ============ 2. ISI ============ -->
+<section class="slide" data-section="Pembukaan">
     <div class="frame">
-        <p class="eyebrow reveal" style="--i:0">01 · MASALAH</p>
-        <h2 class="reveal" style="--i:1">Bagaimana membuat data baru dari distribusi yang <i>tidak kita ketahui</i>?</h2>
-        <div class="row" style="margin-top:20px">
-            <div class="panel reveal" style="--i:2; flex:0 0 640px; padding:56px">
-                <p class="eq" style="font-size:96px; line-height:1.3">x = F(y)</p>
-                <p class="eq" style="font-size:44px; color:var(--mute)">y ~ N(0, I)</p>
-            </div>
-            <div class="col grow">
-                <p class="reveal" style="--i:3; font-size:42px">Latih fungsi F sekali, lalu setiap sampel baru cukup <b>F(y) untuk y acak</b>.</p>
-                <p class="reveal" style="--i:4; font-size:42px">Masalahnya: <b>tidak ada pasangan (y, x)</b>. Kita tidak tahu noise mana milik data mana, jadi F tidak bisa dilatih dengan regresi biasa.</p>
-            </div>
+        <p class="eyebrow reveal" style="--i:0">ISI PRESENTASI</p>
+        <h2 class="reveal" style="--i:1">Tiga bagian</h2>
+        <div class="trio" style="margin-top:20px">
+            <div class="reveal" style="--i:2"><p class="k">01 · METODE JURNAL</p><h3>Cara kerja metode paper</h3><p class="small">Masalah estimasi densitas, skor tanpa pelatihan, ODE mundur, regresi MSE (Algorithm 1).</p></div>
+            <div class="reveal" style="--i:3"><p class="k">02 · HASIL IMPLEMENTASI</p><h3>Replikasi dalam 4 langkah</h3><p class="small">1 siapkan baseline<br>2 buat label dengan ODE<br>3 latih generator<br>4 evaluasi, bandingkan dengan paper</p></div>
+            <div class="reveal" style="--i:4"><p class="k">03 · MODIFIKASI</p><h3>Perbaikan dalam 4 langkah</h3><p class="small">1 diagnosis masalah baseline<br>2 batch referensi bersama<br>3 solver Heun<br>4 uji skala penuh vs baseline</p></div>
         </div>
     </div>
-    <aside class="notes">Tujuan estimasi densitas: dari data yang ada, bangun fungsi F yang mengubah noise Gaussian menjadi sampel baru. Kalau kita punya pasangan noise dan data, ini hanya regresi. Masalahnya pasangan itu tidak ada.</aside>
+    <aside class="notes">Presentasi terdiri dari tiga bagian: metode yang dipakai jurnal, hasil implementasi kami dalam empat langkah, lalu modifikasi juga dalam empat langkah. Hasil implementasi menjadi baseline untuk modifikasi.</aside>
 </section>
 
-<!-- ============ 3. METODE LAIN ============ -->
-<section class="slide" data-section="Masalah">
-    <div class="frame">
-        <p class="eyebrow reveal" style="--i:0">01 · MASALAH</p>
-        <h2 class="reveal" style="--i:1">Metode populer menghindari regresi, dan membayar harganya</h2>
-        <div class="trio" style="margin-top:30px">
-            <div class="reveal" style="--i:2"><p class="k">GAN</p><h3>Dua jaringan saling melawan (adversarial)</h3><p class="bad">Pelatihan tidak stabil, mode collapse</p></div>
-            <div class="reveal" style="--i:3"><p class="k">NORMALIZING FLOW</p><h3>Maximum likelihood</h3><p class="bad">F harus bisa dibalik, perlu determinan Jacobian</p></div>
-            <div class="reveal" style="--i:4"><p class="k">MODEL DIFUSI</p><h3>Score matching</h3><p class="bad">Sampling lambat: ratusan langkah ODE per sampel</p></div>
+<!-- ============ 3. MASALAH ============ -->
+<section class="slide" data-section="Metode jurnal">
+    <div class="frame" style="gap:32px">
+        <p class="eyebrow reveal" style="--i:0">01 · METODE JURNAL · MASALAH</p>
+        <h2 class="reveal" style="--i:1; font-size:64px">Tujuan: fungsi F yang mengubah noise menjadi data</h2>
+        <p class="lead reveal" style="--i:2; max-width:none">F adalah jaringan saraf: masukannya <b>noise acak</b>, keluarannya <b>satu baris data baru</b>.</p>
+        <div class="trio why">
+            <div class="reveal" style="--i:3"><p class="k">GUNA</p><p>Setelah F dilatih, membuat data baru cukup dengan memasukkan noise acak ke F. Noise dipilih Gaussian karena mudah dibuat; bentuk distribusi data ditanggung F.</p></div>
+            <div class="reveal" style="--i:4"><p class="k">KENDALA</p><p>Data hanya berisi baris data; noise pasangannya tidak diketahui, sehingga F tidak bisa dilatih dengan regresi. GAN tidak stabil, normalizing flow mewajibkan F bisa dibalik, model difusi lambat saat sampling.</p></div>
+            <div class="reveal" style="--i:5"><p class="k">USULAN PAPER</p><p>Pasangan noise dan data dibuat dengan model difusi, lalu F dilatih dengan regresi MSE biasa. Pelatihan stabil, F boleh berupa MLP biasa, dan sampling cukup satu forward pass.</p></div>
         </div>
     </div>
-    <aside class="notes">Tiga keluarga metode populer memakai loss tak-terawasi. GAN tidak stabil, flow dibatasi arsitekturnya, difusi bagus tetapi lambat saat sampling. Paper ini menggabungkan kelebihan difusi dengan kecepatan dan kestabilan regresi.</aside>
+    <aside class="notes">Estimasi densitas generatif: dari data yang ada, bangun fungsi F yang mengubah noise Gaussian menjadi sampel baru. Jika pasangan noise dan data tersedia, F cukup dilatih dengan regresi, tetapi pasangan itu tidak ada. GAN, flow, dan difusi memakai loss tak terawasi dengan kelemahan masing-masing. Paper ini membuat pasangannya dengan model difusi.</aside>
 </section>
 
-<!-- ============ 4. IDE PAPER ============ -->
-<section class="slide" data-section="Ide paper">
+<!-- ============ 4. ALGORITHM 1 ============ -->
+<section class="slide" data-section="Metode jurnal">
     <div class="frame">
-        <p class="eyebrow reveal" style="--i:0">02 · IDE PAPER · ALGORITHM 1</p>
-        <h2 class="reveal" style="--i:1">Model difusi dipakai untuk <i>membuat label</i>, bukan untuk sampling</h2>
+        <p class="eyebrow reveal" style="--i:0">01 · METODE JURNAL · ALGORITHM 1 DI PAPER</p>
+        <h2 class="reveal" style="--i:1">Model difusi membuat label, <i>MLP mempelajari label</i></h2>
         <div class="pipe" style="margin-top:20px">
-            <div class="step reveal" style="--i:2"><p class="n">01</p><h3>Skor tanpa pelatihan</h3><p>Dihitung langsung dari data (Pers. 11–12)</p></div>
+            <div class="step reveal" style="--i:2"><p class="n">01</p><h3>Skor tanpa pelatihan</h3><p>Dihitung langsung dari batch data (Persamaan 11–12)</p></div>
             <div class="arrow reveal" style="--i:3"></div>
-            <div class="step reveal" style="--i:3"><p class="n">02</p><h3>ODE mundur</h3><p>Noise y dibawa ke data x (Pers. 13)</p></div>
+            <div class="step reveal" style="--i:3"><p class="n">02</p><h3>ODE mundur</h3><p>Noise y<sub>m</sub> dibawa ke data x<sub>m</sub> (Persamaan 13)</p></div>
             <div class="arrow reveal" style="--i:4"></div>
-            <div class="step reveal" style="--i:4"><p class="n">03</p><h3>Data berlabel</h3><p>200.000 pasangan (y, x)</p></div>
+            <div class="step reveal" style="--i:4"><p class="n">03</p><h3>Data berlabel</h3><p>M pasangan (y<sub>m</sub>, x<sub>m</sub>), data UCI: M = 200.000</p></div>
             <div class="arrow reveal" style="--i:5"></div>
-            <div class="step reveal" style="--i:5"><p class="n">04</p><h3>MLP + MSE</h3><p>Regresi biasa: F(y) ≈ x</p></div>
+            <div class="step reveal" style="--i:5"><p class="n">04</p><h3>MLP + MSE</h3><p>Regresi biasa: F(y<sub>m</sub>) ≈ x<sub>m</sub></p></div>
         </div>
-        <p class="lead reveal" style="--i:6; max-width:none">Hasilnya: membuat sampel cukup <b>satu forward pass</b>, tanpa ODE lagi.</p>
+        <p class="lead reveal" style="--i:6; max-width:none">Setelah dilatih, satu sampel = <b>satu forward pass</b> MLP, tanpa ODE.</p>
     </div>
-    <aside class="notes">Inti paper: masalah tidak ada label diselesaikan dengan membuat label sendiri. Langkah 1 dan 2 adalah model difusi, tapi skornya dihitung langsung dari data tanpa melatih jaringan. ODE memberi pasangan noise-data yang deterministik, lalu MLP dilatih dengan MSE seperti regresi biasa.</aside>
+    <aside class="notes">Langkah 1 dan 2 adalah model difusi, tetapi skornya dihitung langsung dari data tanpa melatih jaringan. ODE menghasilkan pasangan noise dan data yang deterministik, lalu MLP dilatih dengan MSE. Tiga slide berikutnya menjelaskan skor, ODE, dan MSE.</aside>
 </section>
 
 <!-- ============ 5. SKOR ============ -->
-<section class="slide" data-section="Ide paper">
-    <div class="frame">
-        <p class="eyebrow reveal" style="--i:0">02 · IDE PAPER</p>
-        <h2 class="reveal" style="--i:1">Skor dihitung dari data, <i>tanpa melatih jaringan</i></h2>
-        <div class="row" style="margin-top:16px">
-            <div class="panel reveal" style="--i:2; flex:0 0 900px">
-                <p class="eq">S(z,t) ≈ Σₙ wₙ · (αₜxₙ − z) / βₜ²</p>
-                <p class="eq">wₙ = softmax( −‖z − αₜxₙ‖² / 2βₜ² )</p>
-            </div>
-            <div class="col grow">
-                <p class="reveal" style="--i:3">Arah rata-rata <b>menuju titik-titik data</b>, diberi bobot menurut kedekatannya dengan z.</p>
-                <p class="small reveal" style="--i:4">Implementasi kami: bobot lewat softmax (kode penulis memakai exp langsung yang bisa 0/0 di t ≈ 0) dan satu perkalian matriks, memori O(BN) alih-alih O(BNd).</p>
-            </div>
+<section class="slide" data-section="Metode jurnal">
+    <div class="frame" style="gap:32px">
+        <p class="eyebrow reveal" style="--i:0">01 · METODE JURNAL · PERSAMAAN 11–12 DI PAPER</p>
+        <h2 class="reveal" style="--i:1; font-size:64px">Skor dihitung dari data, <i>tanpa melatih jaringan</i></h2>
+        <div class="panel eqs reveal" style="--i:2">
+            <div><p class="eq">S(z, t) ≈ Σ<sub>n</sub> w<sub>n</sub> · (α<sub>t</sub>x<sub>n</sub> − z) / β<sub>t</sub><sup>2</sup></p><span class="tag">Persamaan 11</span></div>
+            <div><p class="eq">w<sub>n</sub> = exp(−‖z − α<sub>t</sub>x<sub>n</sub>‖² / 2β<sub>t</sub><sup>2</sup>) / Σ<sub>m</sub> exp(−‖z − α<sub>t</sub>x<sub>m</sub>‖² / 2β<sub>t</sub><sup>2</sup>)</p><span class="tag">Persamaan 12</span></div>
+            <p class="sym">z: titik yang sedang digeser · x<sub>n</sub>: batch referensi data, N = 1.000 · α<sub>t</sub>, β<sub>t</sub>: skala data dan noise pada waktu t</p>
+        </div>
+        <div class="trio why">
+            <div class="reveal" style="--i:3"><p class="k">PROSES MAJU</p><p>Model difusi pelan-pelan mengubah data menjadi noise: pada t = 0 masih data, pada t = 1 sudah noise Gaussian murni. Karena itu ODE nanti cukup dimulai dari noise.</p></div>
+            <div class="reveal" style="--i:4"><p class="k">KENAPA RATA-RATA BERBOBOT</p><p>Skor S adalah arah ke tempat data lebih padat. Setiap titik data x<sub>n</sub> menarik z ke arahnya, dan skor adalah rata-rata semua tarikan itu.</p></div>
+            <div class="reveal" style="--i:5"><p class="k">KENAPA BOBOT EKSPONENSIAL</p><p>w<sub>n</sub> = peluang z berasal dari titik x<sub>n</sub>, mirip softmax. Titik yang lebih dekat ke z mendapat bobot lebih besar, sehingga z paling kuat ditarik ke data terdekat.</p></div>
         </div>
     </div>
-    <aside class="notes">Rumus skor: untuk titik z, skor adalah rata-rata arah menuju setiap titik data yang diskalakan, dengan bobot softmax dari jaraknya. Jadi informasi distribusi diambil langsung dari data. Kami juga membuat implementasinya stabil secara numerik dan hemat memori.</aside>
+    <aside class="notes">Proses maju: data dikecilkan dan ditambah noise sampai menjadi Gaussian standar pada t sama dengan 1. Skor adalah arah ke tempat data lebih padat. Karena setiap titik data menyumbang satu Gaussian, skor total adalah rata-rata arah menuju setiap titik data, dibobot menurut seberapa mungkin z berasal dari titik itu. Tidak ada jaringan yang dilatih: skor dihitung dari 1.000 titik data acak.</aside>
 </section>
 
 <!-- ============ 6. ODE ============ -->
-<section class="slide" data-section="Ide paper">
-    <div class="frame">
-        <p class="eyebrow reveal" style="--i:0">02 · IDE PAPER</p>
-        <div class="row" style="gap:80px">
-            <div class="col grow" style="gap:40px">
-                <h2 class="reveal" style="--i:1">ODE membawa noise ke data secara <i>deterministik</i></h2>
-                <p class="reveal" style="--i:2; font-size:42px">Noise y yang sama selalu berakhir di x yang sama, jadi pasangan (y, x) bisa dipelajari dengan <b>regresi MSE</b>.</p>
-                <p class="eq reveal" style="--i:3; font-size:32px">dZₜ = [ b(t)Zₜ − ½σ²(t)·S(Zₜ,t) ] dt</p>
-            </div>
-            <div class="plate reveal" style="--i:2; flex:0 0 700px; height:740px"><img src="img/trajectories.png" alt="Lintasan ODE dari noise Gaussian di tengah menuju enam klaster data yang tersusun melingkar"></div>
+<section class="slide" data-section="Metode jurnal">
+    <div class="frame" style="gap:32px">
+        <p class="eyebrow reveal" style="--i:0">01 · METODE JURNAL · PERSAMAAN 13 DI PAPER</p>
+        <h2 class="reveal" style="--i:1; font-size:64px">ODE mundur membawa noise ke data</h2>
+        <p class="lead reveal" style="--i:2; max-width:none">Mulai dari noise y pada t = 1, lalu mundur <b>500 langkah kecil</b> sampai t = 0. Di setiap langkah titik digeser memakai skor S. Titik akhirnya menjadi <b>label x</b>.</p>
+        <div class="trio why">
+            <div class="reveal" style="--i:3"><p class="k">GUNA</p><p>Mengubah setiap noise y<sub>m</sub> menjadi label x<sub>m</sub>. Di setiap langkah, skala titik dikembalikan dan titik ditarik ke daerah padat data.</p></div>
+            <div class="reveal" style="--i:4"><p class="k">KENAPA ODE, BUKAN SDE</p><p>SDE mundur menambah noise acak di setiap langkah, sehingga y yang sama bisa berakhir di x yang berbeda. ODE menghasilkan distribusi yang sama, tetapi deterministik: satu y menghasilkan satu x.</p></div>
+            <div class="reveal" style="--i:5"><p class="k">CARA MENGHITUNG</p><p>Paper memakai metode Euler: 500 langkah, dan setiap langkah menghitung skor satu kali. Cara kerja langkahnya dibahas di bagian modifikasi, saat Euler diganti Heun.</p></div>
         </div>
     </div>
-    <aside class="notes">Gambar ini lintasan ODE pada data enam Gaussian. Titik abu-abu adalah noise, titik gelap adalah label. Setiap lintasan mulus dan deterministik. Karena itu MLP bisa belajar memetakan noise ke data secara langsung.</aside>
+    <aside class="notes">ODE ini adalah versi deterministik dari SDE mundur. Di setiap langkah skala titik dikembalikan dan titik ditarik ke arah data memakai skor. SDE tidak dipakai karena noise acaknya membuat y yang sama berakhir di x berbeda. Paper menyelesaikannya dengan Euler 500 langkah; tanda minus karena waktu berjalan mundur.</aside>
 </section>
 
-<!-- ============ 7. DIVIDER: REPLIKASI ============ -->
-<section class="slide divider" data-section="Replikasi">
-    <div class="field" data-shape="moons" style="left:1060px; top:170px; width:760px; height:700px"></div>
-    <div class="frame" style="right:900px; justify-content:center">
-        <p class="num reveal" style="--i:0">03</p>
-        <h2 class="reveal" style="--i:1; font-size:120px">Replikasi</h2>
-        <p class="lead reveal" style="--i:2; font-size:34px">Ditulis ulang dari nol dengan PyTorch, dijalankan di CPU laptop, lalu dibandingkan dengan angka di paper.</p>
+<!-- ============ 7. MSE ============ -->
+<section class="slide" data-section="Metode jurnal">
+    <div class="frame" style="gap:32px">
+        <p class="eyebrow reveal" style="--i:0">01 · METODE JURNAL · ALGORITHM 1 DI PAPER, LANGKAH 8</p>
+        <h2 class="reveal" style="--i:1; font-size:64px">Generator dilatih dengan regresi MSE biasa</h2>
+        <div class="panel eqs reveal" style="--i:2">
+            <div><p class="eq">L(θ) = (1/M) Σ<sub>m</sub> ‖F(y<sub>m</sub>; θ) − x<sub>m</sub>‖²</p><span class="tag">loss</span></div>
+            <p class="sym">F: MLP aktivasi tanh (UCI: 2 hidden layer, 256–1.400 neuron) · Adam, lr 0,002 · M = 200.000 pasangan</p>
+        </div>
+        <div class="trio why">
+            <div class="reveal" style="--i:3"><p class="k">GUNA</p><p>Melatih F agar meniru pemetaan ODE y → x. Setelah itu F(y) menggantikan 500 langkah ODE: 100.000 sampel dibuat dalam 0,1–1,5 detik di CPU.</p></div>
+            <div class="reveal" style="--i:4"><p class="k">KENAPA MSE CUKUP</p><p>Hasil terbaik MSE adalah rata-rata x untuk setiap y. Karena ODE deterministik, setiap y hanya punya satu x, jadi F mempelajari pemetaan ODE itu sendiri. Diskriminator dan determinan Jacobian tidak diperlukan.</p></div>
+            <div class="reveal" style="--i:5"><p class="k">CATATAN</p><p>x<sub>m</sub> adalah sampel baru dari ODE, bukan salinan data latih, sehingga M tidak dibatasi jumlah data. Asumsi "x ditentukan penuh oleh y" diuji pada bagian 03.</p></div>
+        </div>
     </div>
-    <aside class="notes">Bagian pertama: replikasi. Semua kode kami tulis ulang dari nol, dan semua eksperimen dijalankan di CPU laptop, bukan GPU seperti di paper.</aside>
+    <aside class="notes">Langkah terakhir hanya regresi: MSE antara keluaran MLP dan label ODE. MSE cukup karena hasil optimalnya adalah rata-rata bersyarat x diberikan y; jika label ditentukan penuh oleh y, rata-rata itu sama dengan label itu sendiri. Asumsi ini tidak berlaku di data berdimensi tinggi, dan itu yang dibahas di bagian modifikasi.</aside>
 </section>
 
-<!-- ============ 8. SETUP ============ -->
-<section class="slide" data-section="Replikasi">
-    <div class="frame">
-        <p class="eyebrow reveal" style="--i:0">03 · REPLIKASI</p>
-        <h2 class="reveal" style="--i:1">Dataset dan setting yang sama dengan paper</h2>
-        <div class="row">
-            <table class="data reveal" style="--i:2; flex:0 0 940px">
+<!-- ============ 8. IMPLEMENTASI LANGKAH 1 ============ -->
+<section class="slide" data-section="Hasil implementasi">
+    <div class="frame" style="gap:32px">
+        <p class="eyebrow reveal" style="--i:0">02 · HASIL IMPLEMENTASI · LANGKAH 1</p>
+        <h2 class="reveal" style="--i:1; font-size:64px">Menyiapkan baseline: metode paper apa adanya</h2>
+        <div class="row" style="gap:72px">
+            <table class="data reveal" style="--i:2; flex:0 0 820px">
                 <tr><th>DATASET</th><th class="num">DIMENSI</th><th class="num">DATA LATIH</th></tr>
                 <tr><td class="name">4 data sintetis 2D</td><td class="num">2</td><td class="num">1.000</td></tr>
                 <tr><td class="name">POWER</td><td class="num">6</td><td class="num">200.000</td></tr>
@@ -297,163 +315,152 @@ body.editing [contenteditable="true"] { outline: 2px dashed #EB683499; outline-o
                 <tr><td class="name">HEPMASS</td><td class="num">21*</td><td class="num">200.000</td></tr>
                 <tr><td class="name">MINIBOONE</td><td class="num">43</td><td class="num">29.556</td></tr>
             </table>
-            <div class="col grow">
-                <p class="reveal" style="--i:3">Hyperparameter dari paper; detail yang tidak tertulis diambil dari <b>kode resmi penulis</b>.</p>
-                <p class="reveal" style="--i:4">CPU Ryzen 5 6600H. Paper: GPU RTX A5000.</p>
-                <p class="small reveal" style="--i:5">* Paper menulis 11-D, tetapi loader resmi penulis sendiri menghasilkan 21-D.</p>
+            <div class="defs stack reveal" style="--i:3">
+                <p class="k">BASELINE</p><p>Skor dengan batch acak 1.000 titik per potongan 5.000 lintasan (MINIBOONE 2.000), ODE Euler 500 langkah, MLP tanh + MSE. Preprocessing sama dengan kode penulis.</p>
+                <p class="k">SETTING</p><p>Hyperparameter dari paper; detail yang tidak tertulis dari kode resmi penulis. CPU Ryzen 5 6600H (paper: GPU RTX A5000).</p>
+                <p class="k">VERIFIKASI</p><p>Kode ditulis ulang dengan PyTorch. Tiga uji otomatis lulus: skor vs rumus eksak, rata-rata dan std label, serta solver ODE.</p>
             </div>
         </div>
     </div>
-    <aside class="notes">Kami memakai empat data 2D sintetis dan empat dataset UCI dengan preprocessing standar. Satu perbedaan: paper menyebut HEPMASS 11 dimensi, tetapi kode resmi penulis menghasilkan 21 dimensi, jadi kami memakai 21.</aside>
+    <p class="source">* Paper menulis HEPMASS 11-D, tetapi loader resmi penulis menghasilkan 21-D.</p>
+    <aside class="notes">Langkah pertama: menyiapkan baseline, yaitu metode paper persis seperti yang ditulis, dengan dataset dan preprocessing yang sama. Detail yang tidak ada di paper diambil dari kode resmi penulis. Sebelum dipakai, implementasi diuji dengan tiga uji otomatis. Satu perbedaan: HEPMASS 21 dimensi karena loader resmi penulis menghasilkan 21, bukan 11.</aside>
 </section>
 
-<!-- ============ 9. HASIL 2D ============ -->
-<section class="slide" data-section="Replikasi">
-    <div class="frame" style="gap:36px">
-        <p class="eyebrow reveal" style="--i:0">03 · REPLIKASI · DATA 2D</p>
-        <div class="row" style="gap:72px">
-            <div class="plate reveal" style="--i:1; flex:0 0 1000px; height:760px"><img src="img/toys.png" alt="Grid 3 kali 4: data asli, label ODE, dan sampel generator untuk gaussians, moons, spirals, dan checkerboard, dengan cross entropy di bawah tiap panel"></div>
-            <div class="col grow" style="gap:30px">
-                <h2 class="reveal" style="--i:2; font-size:72px">Semua mode tertangkap</h2>
-                <p class="big orange reveal" style="--i:3">≤ 0,04</p>
-                <p class="reveal" style="--i:4">selisih cross entropy sampel generator terhadap data asli</p>
-                <p class="small reveal" style="--i:5">Tepi checkerboard sedikit kabur karena MLP itu fungsi mulus. Paper mengamati hal yang sama.</p>
-            </div>
-        </div>
-    </div>
-    <aside class="notes">Baris atas data asli, tengah label ODE, bawah sampel generator. Cross entropy dihitung pada 2000 titik uji baru, makin kecil makin baik. Selisih generator dengan data asli paling besar 0,04, artinya bentuknya hampir sama.</aside>
-</section>
-
-<!-- ============ 10. HASIL UCI ============ -->
-<section class="slide" data-section="Replikasi">
+<!-- ============ 9. IMPLEMENTASI LANGKAH 2-3 ============ -->
+<section class="slide" data-section="Hasil implementasi">
     <div class="frame">
-        <p class="eyebrow reveal" style="--i:0">03 · REPLIKASI · DATA UCI</p>
-        <h2 class="reveal" style="--i:1">Dimensi rendah menyamai paper; <i>dimensi tinggi menyusut</i></h2>
-        <table class="data reveal" style="--i:2">
-            <tr><th>DATASET</th><th class="num">KL GENERATOR · PAPER</th><th class="num">KL GENERATOR · KAMI</th><th class="num">STD GENERATOR · KAMI (TARGET 1)</th></tr>
+        <p class="eyebrow reveal" style="--i:0">02 · HASIL IMPLEMENTASI · LANGKAH 2 DAN 3</p>
+        <h2 class="reveal" style="--i:1; font-size:64px">Membuat label dengan ODE, lalu melatih generator</h2>
+        <div class="row" style="gap:64px; align-items:stretch">
+            <div class="panel col grow reveal" style="--i:2; gap:18px">
+                <p class="eyebrow">LANGKAH 2 · LABEL ODE</p>
+                <p class="big orange" style="font-size:130px">320–385 s</p>
+                <p>per dataset UCI: 200.000 label, Euler 500 langkah, potongan 5.000 lintasan (MINIBOONE 2.000). Paper di GPU: 65–408 s.</p>
+                <p class="small">Tahap termahal. Biayanya hampir seluruhnya evaluasi skor.</p>
+            </div>
+            <div class="panel col grow reveal" style="--i:3; gap:18px">
+                <p class="eyebrow" style="color:var(--blue-t)">LANGKAH 3 · MLP + MSE</p>
+                <p class="big blue" style="font-size:130px">0,1–1,5 s</p>
+                <p>untuk membuat 100.000 sampel setelah dilatih, karena cukup satu forward pass MLP.</p>
+                <p class="small">Pelatihan: mini-batch 1.024, 100 epoch ≈ 20.000 langkah Adam, 75–772 s. Paper: full batch di GPU.</p>
+            </div>
+        </div>
+    </div>
+    <aside class="notes">Langkah kedua: membuat 200 ribu label dengan ODE 500 langkah. Ini tahap termahal, 5 sampai 6 menit per dataset di CPU. Langkah ketiga: melatih MLP dengan MSE. Kami memakai mini-batch karena full batch terlalu berat untuk CPU, dengan jumlah langkah optimasi yang setara. Setelah dilatih, 100 ribu sampel dibuat dalam kurang dari 1,5 detik.</aside>
+</section>
+
+<!-- ============ 10. IMPLEMENTASI LANGKAH 4: 2D ============ -->
+<section class="slide" data-section="Hasil implementasi">
+    <div class="frame" style="gap:36px">
+        <p class="eyebrow reveal" style="--i:0">02 · HASIL IMPLEMENTASI · LANGKAH 4 · DATA 2D</p>
+        <div class="row" style="gap:64px">
+            <div class="plate reveal" style="--i:1; flex:0 0 940px; height:720px"><img src="img/toys.png" alt="Grid 3 kali 4: data asli, label ODE, dan sampel generator untuk gaussians, moons, spirals, dan checkerboard, dengan kontur KDE biru dan cross entropy di bawah tiap panel"></div>
+            <div class="col grow" style="gap:20px">
+                <h2 class="reveal" style="--i:2; font-size:64px">Evaluasi data 2D</h2>
+                <div class="defs stack reveal" style="--i:3"><p><b>Cross entropy (CE):</b> seberapa baik KDE dari sampel model (garis biru) menutupi 2.000 titik data uji baru. Makin kecil makin baik; metrik yang sama dengan Gambar 2 paper.</p></div>
+                <p class="big orange reveal" style="--i:5; font-size:130px">≤ 0,04</p>
+                <p class="reveal" style="--i:6; font-size:30px">selisih CE generator terhadap data asli: semua mode tertangkap. Tepi checkerboard sedikit kabur, sama seperti di paper.</p>
+            </div>
+        </div>
+    </div>
+    <aside class="notes">Langkah keempat: evaluasi. Untuk data 2D dipakai cross entropy seperti Gambar 2 paper. Baris atas data asli, tengah label ODE, bawah sampel generator. Garis biru adalah kontur KDE dari titik-titik di panel itu, KDE yang sama dengan yang dipakai menghitung cross entropy. Selisih generator dengan data asli paling besar 0,04. Tepi checkerboard kabur karena MLP adalah fungsi mulus; paper mencatat hal yang sama.</aside>
+</section>
+
+<!-- ============ 11. IMPLEMENTASI LANGKAH 4: UCI ============ -->
+<section class="slide" data-section="Hasil implementasi">
+    <div class="frame" style="gap:24px">
+        <p class="eyebrow reveal" style="--i:0">02 · HASIL IMPLEMENTASI · LANGKAH 4 · DATA UCI</p>
+        <h2 class="reveal" style="--i:1; font-size:64px">Dimensi rendah sesuai paper, <i>dimensi tinggi menyusut</i></h2>
+        <p class="reveal" style="--i:2; font-size:30px"><b>KL marjinal:</b> beda bentuk distribusi data asli dan sampel, dihitung per dimensi dengan KDE 1D seperti Gambar 3–6 paper. KL = 0 berarti identik. Dihitung per dimensi karena KDE di 21–43 dimensi tidak andal.</p>
+        <table class="data tight reveal" style="--i:3">
+            <tr><th>DATASET</th><th class="num">KL GENERATOR · PAPER</th><th class="num">KL GENERATOR · KAMI</th><th class="num">STD GENERATOR · KAMI</th></tr>
             <tr><td class="name">POWER (6-D)</td><td class="num">≈0,002–0,044</td><td class="num">0,001–0,036</td><td class="num">0,95–1,00</td></tr>
             <tr><td class="name">GAS (8-D)</td><td class="num">≈0,001–0,048</td><td class="num">0,001–0,029</td><td class="num">0,92–1,00</td></tr>
             <tr class="hi"><td class="name">HEPMASS (21-D)</td><td class="num">≈0,001–0,036</td><td class="num up">0,058–0,168</td><td class="num up">0,76–0,84 · menyusut</td></tr>
             <tr class="hi"><td class="name">MINIBOONE (43-D)</td><td class="num">≈0,000–0,11</td><td class="num">0,007–0,058</td><td class="num up">0,76–0,96 · menyusut</td></tr>
         </table>
-        <p class="reveal" style="--i:3">Label hasil ODE akurat di semua dataset (KL ≤ 0,02). <b>Masalahnya ada di generator.</b></p>
+        <p class="reveal" style="--i:4; font-size:30px">KL label ≤ 0,02 di semua dataset, jadi penyimpangan berasal dari <b>generator</b>. Hasil ini menjadi baseline untuk bagian 03.</p>
     </div>
     <p class="source">KL marjinal per dimensi, min–maks. Nilai paper dibaca dari Gambar 3–6 (perkiraan).</p>
-    <aside class="notes">KL divergence marjinal per dimensi, makin kecil makin mirip. POWER dan GAS menyamai paper. Di HEPMASS dan MINIBOONE sebaran sampel generator menyempit, padahal labelnya akurat. Ini yang kami selidiki.</aside>
+    <aside class="notes">Untuk data UCI dipakai KL marjinal per dimensi, sama seperti paper, ditambah simpangan baku yang targetnya 1. POWER dan GAS menyamai paper. Di HEPMASS dan MINIBOONE sebaran sampel generator menyempit, padahal labelnya akurat. Ini baseline yang diperbaiki di bagian modifikasi.</aside>
 </section>
 
-<!-- ============ 11. WAKTU ============ -->
-<section class="slide" data-section="Replikasi">
-    <div class="frame">
-        <p class="eyebrow reveal" style="--i:0">03 · REPLIKASI · TABEL 1 PAPER</p>
-        <h2 class="reveal" style="--i:1">Setelah dilatih, sampling <i>hampir instan</i></h2>
-        <div class="row" style="gap:120px; margin-top:30px">
-            <div class="col reveal" style="--i:2; gap:16px">
-                <p class="big blue">0,1–1,5 s</p>
-                <p style="max-width:700px">untuk 100.000 sampel di CPU, karena cukup satu forward pass MLP</p>
-            </div>
-            <div class="col reveal" style="--i:3; gap:16px">
-                <p class="big orange">320–385 s</p>
-                <p style="max-width:780px">pelabelan ODE 500 langkah per dataset: <b>bagian termahal</b> (paper di GPU: 65–408 s)</p>
-            </div>
-        </div>
-    </div>
-    <aside class="notes">Dibandingkan dengan Tabel 1 paper: sampling tetap kurang dari 1,5 detik untuk 100 ribu sampel walaupun di CPU. Bagian termahal adalah pelabelan dengan ODE 500 langkah. Ini yang kami percepat di modifikasi kedua.</aside>
-</section>
-
-<!-- ============ 12. DIVIDER: TEMUAN & MODIFIKASI ============ -->
-<section class="slide divider" data-section="Modifikasi">
-    <div class="field" data-shape="spiral" style="left:1080px; top:150px; width:740px; height:740px"></div>
-    <div class="frame" style="right:900px; justify-content:center">
-        <p class="num reveal" style="--i:0">04</p>
-        <h2 class="reveal" style="--i:1; font-size:120px">Temuan dan modifikasi</h2>
-        <p class="lead reveal" style="--i:2; font-size:34px">Kenapa generator menyusut di dimensi tinggi, dan dua perubahan kecil yang memperbaikinya.</p>
-    </div>
-    <aside class="notes">Bagian kedua: temuan kami dan modifikasinya.</aside>
-</section>
-
-<!-- ============ 13. TEMUAN ============ -->
-<section class="slide" data-section="Temuan">
-    <div class="frame">
-        <p class="eyebrow reveal" style="--i:0">04 · TEMUAN</p>
-        <h2 class="reveal" style="--i:1">Labelnya benar, tetapi <i>tidak konsisten</i></h2>
-        <div class="row" style="gap:96px">
-            <div class="col reveal" style="--i:2; flex:0 0 560px; gap:12px">
-                <p class="big orange">42%</p>
-                <p>variansi label HEPMASS hanya ditentukan oleh <b>batch referensi acak</b> yang terambil</p>
-                <p class="small">POWER 6% · GAS 3% · MINIBOONE 31%</p>
-            </div>
-            <div class="points grow">
-                <div class="reveal" style="--i:3"><p class="n">1</p><p>Kode penulis memakai batch referensi acak <b>berbeda</b> untuk setiap 5.000 lintasan.</p></div>
-                <div class="reveal" style="--i:4"><p class="n">2</p><p>Di dimensi tinggi, bobot skor jatuh ke satu titik terdekat: y yang sama mendarat di x berbeda.</p></div>
-                <div class="reveal" style="--i:5"><p class="n">3</p><p>MSE mempelajari rata-rata E[x | y], jadi sebaran menyusut: std 0,79 = √R² 0,79.</p></div>
-            </div>
-        </div>
-    </div>
-    <aside class="notes">Kami uji langsung: noise y yang sama dijalankan dengan dua batch referensi berbeda. Di HEPMASS, 42 persen variansi label hanya ditentukan oleh batch mana yang terambil. Karena MSE mempelajari rata-rata bersyarat, bagian acak ini dirata-rata dan sebaran generator menyusut. Std generator 0,79 persis sama dengan akar R kuadrat.</aside>
-</section>
-
-<!-- ============ 14. MODIFIKASI 1 ============ -->
+<!-- ============ 12. MODIFIKASI LANGKAH 1: DIAGNOSIS ============ -->
 <section class="slide" data-section="Modifikasi">
-    <div class="frame">
-        <p class="eyebrow reveal" style="--i:0">05 · MODIFIKASI 1 · AKURASI</p>
-        <h2 class="reveal" style="--i:1">Satu batch referensi bersama, <i>hanya jika diperlukan</i></h2>
-        <div class="row" style="gap:96px">
-            <div class="col grow" style="gap:30px">
-                <p class="reveal" style="--i:2">Satu batch untuk semua lintasan membuat label menjadi <b>satu fungsi y → x yang konsisten</b>.</p>
-                <p class="reveal" style="--i:3">Tapi satu batch hanya mewakili 1.000 titik data. Di POWER itu justru memperburuk KL (0,016 → 0,027), jadi pipeline <b>mengukur dulu</b>.</p>
-            </div>
-            <table class="data reveal" style="--i:4; flex:0 0 780px">
-                <tr><th>DATASET</th><th class="num">INKONSISTENSI</th><th class="num">BATCH BERSAMA?</th></tr>
-                <tr><td class="name">POWER</td><td class="num">6%</td><td class="num">tidak</td></tr>
-                <tr><td class="name">GAS</td><td class="num">3%</td><td class="num">tidak</td></tr>
-                <tr class="hi"><td class="name">HEPMASS</td><td class="num">42%</td><td class="num up">ya</td></tr>
-                <tr class="hi"><td class="name">MINIBOONE</td><td class="num">31%</td><td class="num up">ya</td></tr>
+    <div class="frame" style="gap:28px">
+        <p class="eyebrow reveal" style="--i:0">03 · MODIFIKASI · LANGKAH 1 · DIAGNOSIS</p>
+        <h2 class="reveal" style="--i:1; font-size:64px">Penyebab: label tidak konsisten di dimensi tinggi</h2>
+        <div class="panel eqs reveal" style="--i:2">
+            <div><p class="say">Noise y yang sama dijalankan lewat ODE dua kali, dengan dua batch referensi berbeda, lalu kedua labelnya dibandingkan.</p><span class="tag">cara mengukur</span></div>
+            <div><p class="say">I = seberapa beda kedua label itu: 0% berarti selalu sama (konsisten), 100% berarti acak total.</p><span class="tag">inkonsistensi I</span></div>
+        </div>
+        <div class="row" style="gap:64px">
+            <table class="data tight reveal" style="--i:3; flex:0 0 760px">
+                <tr><th>DATASET</th><th class="num">I</th><th class="num">STD PREDIKSI</th><th class="num">STD GENERATOR</th></tr>
+                <tr><td class="name">POWER</td><td class="num">6%</td><td class="num">0,97</td><td class="num">0,98</td></tr>
+                <tr><td class="name">GAS</td><td class="num">3%</td><td class="num">0,99</td><td class="num">0,96</td></tr>
+                <tr class="hi"><td class="name">HEPMASS</td><td class="num up">42%</td><td class="num up">0,79</td><td class="num up">0,79</td></tr>
+                <tr class="hi"><td class="name">MINIBOONE</td><td class="num up">31%</td><td class="num up">0,91</td><td class="num up">0,88</td></tr>
             </table>
+            <div class="defs stack reveal" style="--i:4">
+                <p class="k">PENYEBAB</p><p>Batch acak baru untuk setiap potongan lintasan. Di dimensi tinggi bobot skor hampir seluruhnya jatuh ke satu titik data terdekat, dan titik itu bergantung pada batch yang terambil.</p>
+                <p class="k">AKIBAT</p><p>MSE hanya mempelajari rata-rata label untuk setiap y. Bagian label yang ditentukan batch ikut dirata-rata dan hilang, sehingga sebaran generator menyempit persis seperti prediksi (HEPMASS 0,79 = 0,79).</p>
+            </div>
         </div>
     </div>
-    <p class="source">Diukur otomatis dari data latih (train.py --mod): 1.000 noise y, dua batch berbeda. Ambang 20%.</p>
-    <aside class="notes">Modifikasi pertama: memakai satu batch referensi bersama supaya label konsisten. Kami sempat menerapkannya ke semua dataset, dan di POWER hasilnya justru memburuk karena satu batch hanya mewakili 1000 titik data. Jadi pipeline kami mengukur inkonsistensi label dulu dari data latih, dan memakai batch bersama hanya jika inkonsistensinya di atas 20 persen. Hasilnya otomatis: aktif di HEPMASS dan MINIBOONE, tidak aktif di POWER dan GAS.</aside>
+    <aside class="notes">Langkah pertama modifikasi: mencari penyebab. Noise y yang sama dijalankan lewat ODE dengan dua batch referensi berbeda, lalu dihitung berapa bagian variansi label yang hanya bergantung pada batch. Di HEPMASS 42 persen. Karena MSE mempelajari rata-rata bersyarat, bagian acak itu hilang dan sebaran generator menyempit; simpangan baku generator sama persis dengan prediksinya.</aside>
 </section>
 
-<!-- ============ 15. MODIFIKASI 2 ============ -->
+<!-- ============ 13. MODIFIKASI LANGKAH 2: BATCH BERSAMA ============ -->
 <section class="slide" data-section="Modifikasi">
-    <div class="frame">
-        <p class="eyebrow reveal" style="--i:0">05 · MODIFIKASI 2 · KECEPATAN</p>
-        <h2 class="reveal" style="--i:1">Solver Heun: 100 langkah <i>setara</i> 500 langkah Euler</h2>
-        <div class="row" style="gap:110px">
-            <table class="data reveal" style="--i:2; flex:0 0 1000px">
-                <tr><th>SOLVER ODE</th><th class="num">LANGKAH</th><th class="num">EVALUASI SKOR</th><th class="num">GALAT</th></tr>
+    <div class="frame" style="gap:32px">
+        <p class="eyebrow reveal" style="--i:0">03 · MODIFIKASI · LANGKAH 2 · AKURASI</p>
+        <h2 class="reveal" style="--i:1; font-size:64px">Satu batch referensi bersama, <i>hanya jika I &gt; 20%</i></h2>
+        <div class="panel eqs reveal" style="--i:2">
+            <div><p class="say">Label tidak konsisten (I di atas 20%): satu batch 1.000 titik dipakai untuk semua lintasan</p><span class="tag">modifikasi</span></div>
+            <div><p class="say">Label sudah konsisten (I 20% atau kurang): tetap batch acak baru per potongan lintasan</p><span class="tag">baseline (paper)</span></div>
+        </div>
+        <div class="trio why">
+            <div class="reveal" style="--i:3"><p class="k">GUNA</p><p>Dengan satu batch, skor dihitung dengan cara yang sama untuk semua lintasan, sehingga y yang sama selalu menghasilkan x yang sama dan MSE tidak lagi merata-ratakan label yang saling bertentangan.</p></div>
+            <div class="reveal" style="--i:4"><p class="k">KENAPA TIDAK SELALU</p><p>Satu batch hanya mewakili 1.000 titik data, sedangkan 40 batch acak baseline mewakili ±40.000 titik. Di POWER, batch bersama menaikkan KL generator 0,016 → 0,027 karena labelnya sudah konsisten.</p></div>
+            <div class="reveal" style="--i:5"><p class="k">KENAPA AMBANG 20%</p><p>Nilai I terpisah jelas menjadi dua kelompok: 3–6% (POWER, GAS) dan 31–42% (HEPMASS, MINIBOONE). I diukur otomatis dari data latih sebelum pelabelan (train.py --mod).</p></div>
+        </div>
+    </div>
+    <p class="source">Uji HEPMASS skala ¼: KL generator 0,097 → 0,053 dengan batch bersama 1.000 titik. Batch 5.000 titik: 0,049, waktu pelabelan 6,6×.</p>
+    <aside class="notes">Langkah kedua: modifikasi pertama. Satu batch referensi untuk semua lintasan, sehingga skor menjadi fungsi yang sama dan label konsisten. Batch bersama tidak dipakai di semua dataset karena satu batch hanya mewakili 1.000 titik; di POWER hasilnya memburuk. Karena itu pipeline mengukur I dulu dan memakai batch bersama hanya jika I di atas 20 persen.</aside>
+</section>
+
+<!-- ============ 14. MODIFIKASI LANGKAH 3: HEUN ============ -->
+<section class="slide" data-section="Modifikasi">
+    <div class="frame" style="gap:28px">
+        <p class="eyebrow reveal" style="--i:0">03 · MODIFIKASI · LANGKAH 3 · KECEPATAN</p>
+        <h2 class="reveal" style="--i:1; font-size:64px">Solver Heun: 100 langkah <i>setara</i> 500 langkah Euler</h2>
+        <div class="panel eqs reveal" style="--i:2">
+            <div><p class="say">Euler: lihat arah gerak di awal langkah, lalu langsung melangkah lurus.</p><span class="tag">baseline (paper)</span></div>
+            <div><p class="say">Heun: tebak dulu dengan langkah Euler, lihat arah di ujung tebakan, lalu melangkah memakai rata-rata kedua arah.</p><span class="tag">modifikasi</span></div>
+        </div>
+        <div class="row" style="gap:64px">
+            <table class="data tight reveal" style="--i:3; flex:0 0 820px">
+                <tr><th>SOLVER</th><th class="num">LANGKAH</th><th class="num">EVALUASI SKOR</th><th class="num">GALAT</th></tr>
                 <tr><td class="name">Euler (paper)</td><td class="num">500</td><td class="num">500</td><td class="num">0,27%</td></tr>
                 <tr><td class="name">Euler</td><td class="num">100</td><td class="num">100</td><td class="num up">1,37%</td></tr>
-                <tr class="hi"><td class="name">Heun (dipakai)</td><td class="num">100</td><td class="num">200</td><td class="num">0,35%</td></tr>
+                <tr class="hi"><td class="name">Heun (dipakai)</td><td class="num">100</td><td class="num up">200</td><td class="num">0,35%</td></tr>
             </table>
-            <div class="col reveal" style="--i:3; gap:12px">
-                <p class="big orange">2,5×</p>
-                <p>lebih sedikit evaluasi skor, dengan galat yang sama</p>
+            <div class="defs stack reveal" style="--i:4">
+                <p class="k">KENAPA LEBIH AKURAT</p><p>Arah gerak berubah selama satu langkah. Euler hanya memakai arah awal, jadi melenceng; Heun memakai rata-rata arah awal dan ujung, jadi jauh lebih tepat.</p>
+                <p class="k">KENAPA BOLEH DIGANTI</p><p>ODE-nya tetap sama, hanya cara menghitungnya yang diganti. Kualitas label tidak berubah (KL label POWER ≈ 0,021, HEPMASS ≈ 0,006).</p>
             </div>
         </div>
     </div>
-    <p class="source">HEPMASS, 3.000 lintasan, batch referensi sama. Galat = median jarak relatif ke solusi Heun 1.000 langkah (ablation_solver.py).</p>
-    <aside class="notes">Modifikasi kedua: paper memakai metode Euler 500 langkah, padahal ODE boleh diselesaikan dengan solver apa pun. Metode Heun orde dua dengan 100 langkah butuh 200 evaluasi skor, dan galatnya setara dengan Euler 500 langkah. Euler 100 langkah galatnya 4 kali lebih besar.</aside>
+    <p class="source">HEPMASS, 3.000 lintasan, batch sama. Galat = median selisih relatif terhadap hasil Heun 1.000 langkah.</p>
+    <aside class="notes">Langkah ketiga: modifikasi kedua, cara menyelesaikan ODE. Euler memakai kemiringan di awal langkah saja; Heun mengambil langkah Euler sebagai tebakan, menghitung kemiringan di ujungnya, lalu memakai rata-rata keduanya. Hasilnya jauh lebih tepat, sehingga 100 langkah Heun setara 500 langkah Euler dengan 2,5 kali lebih sedikit evaluasi skor.</aside>
 </section>
 
-<!-- ============ 16. HASIL MODIFIKASI: GRAFIK ============ -->
-<section class="slide" data-section="Hasil modifikasi">
-    <div class="frame" style="gap:36px">
-        <p class="eyebrow reveal" style="--i:0">06 · HASIL SKALA PENUH</p>
-        <h2 class="reveal" style="--i:1">Lebih akurat di dimensi tinggi, <i>2,8–3,2× lebih cepat</i> di semua dataset</h2>
-        <div class="row reveal" style="--i:2; gap:40px"><span class="key" style="--c:var(--blue)">Replikasi paper</span><span class="key" style="--c:var(--orange)">Modifikasi</span></div>
-        <div class="plate reveal" style="--i:3; height:500px"><img src="img/compare.png" alt="Tiga panel: KL marjinal, simpangan baku generator, dan waktu pelabelan untuk empat dataset UCI, replikasi dibandingkan modifikasi"></div>
-    </div>
-    <aside class="notes">Grafik ini membandingkan replikasi (biru) dengan modifikasi (oranye) di skala penuh, 200 ribu label. Kiri: KL, makin kecil makin baik. Tengah: simpangan baku, target 1. Kanan: waktu pelabelan. Perbaikan terbesar di HEPMASS, dan pelabelan lebih cepat di semua dataset.</aside>
-</section>
-
-<!-- ============ 17. HASIL MODIFIKASI: TABEL ============ -->
-<section class="slide" data-section="Hasil modifikasi">
+<!-- ============ 15. MODIFIKASI LANGKAH 4: HASIL ============ -->
+<section class="slide" data-section="Modifikasi">
     <div class="frame">
-        <p class="eyebrow reveal" style="--i:0">06 · HASIL SKALA PENUH</p>
-        <h2 class="reveal" style="--i:1">Replikasi → modifikasi</h2>
+        <p class="eyebrow reveal" style="--i:0">03 · MODIFIKASI · LANGKAH 4 · SKALA PENUH</p>
+        <h2 class="reveal" style="--i:1; font-size:64px">Baseline → modifikasi: <i>KL HEPMASS −61%, 2,8–3,2× lebih cepat</i></h2>
         <table class="data reveal" style="--i:2">
             <tr><th>DATASET</th><th class="num">KL GENERATOR</th><th class="num">KL VS DATA UJI</th><th class="num">STD GENERATOR</th><th class="num">PELABELAN</th></tr>
             <tr><td class="name">POWER</td><td class="num">0,0157 → 0,0155</td><td class="num">0,0179 → 0,0181</td><td class="num">0,98 → 0,99</td><td class="num">338 → 119 s</td></tr>
@@ -461,86 +468,60 @@ body.editing [contenteditable="true"] { outline: 2px dashed #EB683499; outline-o
             <tr class="hi"><td class="name">HEPMASS</td><td class="num">0,1103 → 0,0429</td><td class="num">0,1101 → 0,0432</td><td class="num">0,79 → 0,87</td><td class="num">385 → 119 s</td></tr>
             <tr class="hi"><td class="name">MINIBOONE</td><td class="num">0,0241 → 0,0216</td><td class="num">0,0250 → 0,0221</td><td class="num">0,89 → 0,90</td><td class="num">320 → 113 s</td></tr>
         </table>
-        <p class="reveal" style="--i:3">KL terhadap data uji ikut turun sama besarnya: <b>perbaikannya bukan hasil menghafal data latih</b>.</p>
+        <p class="reveal" style="--i:3">KL terhadap data uji turun sebesar KL terhadap data latih, sehingga perbaikan <b>tidak berasal dari menghafal data latih</b>.</p>
     </div>
-    <p class="source">KL marjinal rata-rata semua dimensi. Baris berwarna memakai batch referensi bersama.</p>
-    <aside class="notes">Angka lengkapnya. Baris yang diwarnai memakai batch bersama. HEPMASS: KL turun 61 persen. Di POWER dan GAS kualitas sama dengan replikasi tetapi pelabelan hampir 3 kali lebih cepat. Rasio penyalinan sekitar 1 artinya sampel tidak lebih dekat ke data latih daripada data baru yang wajar, jadi perbaikan ini bukan karena menghafal.</aside>
+    <p class="source">200.000 label, 100 epoch. Skor, ODE, MLP, dan loss MSE sama dengan baseline. Baris berwarna memakai batch bersama (I &gt; 20%).</p>
+    <aside class="notes">Langkah keempat: kedua modifikasi digabung dan dibandingkan dengan baseline pada skala penuh. HEPMASS: KL turun 61 persen dan simpangan baku naik ke 0,87. POWER dan GAS: kualitas sama, pelabelan hampir 3 kali lebih cepat. KL terhadap data uji ikut turun, jadi bukan karena menghafal.</aside>
 </section>
 
-<!-- ============ 18. HEPMASS DETAIL ============ -->
-<section class="slide" data-section="Hasil modifikasi">
-    <div class="frame" style="gap:36px">
-        <p class="eyebrow reveal" style="--i:0">06 · HASIL SKALA PENUH · HEPMASS</p>
-        <div class="row center" style="gap:80px">
-            <h2 class="reveal" style="--i:1; font-size:76px; flex:0 0 820px">KL HEPMASS turun <i>61%</i></h2>
-            <p class="big orange reveal" style="--i:2; font-size:150px">0,110 → 0,043</p>
-        </div>
-        <div class="plate reveal" style="--i:3; height:560px"><img src="img/compare_hepmass.png" alt="HEPMASS per dimensi: KL marjinal dan simpangan baku, replikasi dibandingkan modifikasi dan data asli"></div>
-    </div>
-    <aside class="notes">Detail HEPMASS per dimensi. Kiri: KL turun di setiap dimensi. Kanan: simpangan baku naik mendekati data asli, walaupun belum sepenuhnya 1. Pemetaan di 21 dimensi tetap rumit untuk MLP.</aside>
-</section>
-
-<!-- ============ 19. APLIKASI ============ -->
-<section class="slide" data-section="Aplikasi">
+<!-- ============ 16. PENERAPAN ============ -->
+<section class="slide" data-section="Modifikasi">
     <div class="frame">
-        <p class="eyebrow reveal" style="--i:0">07 · NILAI TAMBAH · APLIKASI STREAMLIT</p>
-        <h2 class="reveal" style="--i:1">Dipakai pada data tabular nyata</h2>
+        <p class="eyebrow reveal" style="--i:0">03 · MODIFIKASI · PENERAPAN</p>
+        <h2 class="reveal" style="--i:1; font-size:64px">Versi modifikasi dipakai di aplikasi Streamlit</h2>
         <div class="row" style="gap:64px; align-items:stretch">
             <div class="panel col grow reveal" style="--i:2; gap:18px">
                 <p class="eyebrow" style="color:var(--blue-t)">DATA SINTETIS</p>
                 <p class="big" style="font-size:120px">0,87</p>
                 <p>AUC prediksi kematian pasien jika model dilatih dengan <b>data sintetis</b> (data asli: 0,92)</p>
-                <p class="small">Heart Failure, 299 pasien, rata-rata 3 run. Uji privasi memberi peringatan: data sintetis belum anonim.</p>
+                <p class="small">AUC: peluang model memberi skor risiko lebih tinggi pada pasien yang meninggal daripada yang hidup (0,5 = acak). Heart Failure, 299 pasien, rata-rata 3 run. Uji privasi: belum anonim.</p>
             </div>
             <div class="panel col grow reveal" style="--i:3; gap:18px">
                 <p class="eyebrow">PENYEIMBANGAN KELAS</p>
                 <p class="big" style="font-size:120px">0,637 → 0,743</p>
                 <p>F1 kelas minoritas (80/20, random forest), lebih baik dari SMOTE (0,705)</p>
-                <p class="small">Trade-off: recall naik 0,51 → 0,73, precision turun 0,88 → 0,77.</p>
+                <p class="small">F1 menggabungkan recall dan precision. Dipakai karena akurasi didominasi kelas mayoritas. Recall naik 0,51 → 0,73, precision turun 0,88 → 0,77.</p>
             </div>
         </div>
     </div>
-    <aside class="notes">Sebagai nilai tambah, metode ini kami pakai di aplikasi web. Pertama, membuat data sintetis dari CSV apa pun: model yang dilatih dengan data sintetis hampir sama bagusnya dengan data asli. Aplikasi juga jujur soal privasi. Kedua, menyeimbangkan kelas: F1 kelas minoritas naik dan lebih baik dari SMOTE, dengan trade-off recall naik dan precision turun.</aside>
+    <aside class="notes">Versi modifikasi dipakai di aplikasi web. Data sintetis dari CSV: model yang dilatih dengan data sintetis mencapai AUC 0,87, data asli 0,92, dan aplikasi memberi peringatan bahwa data ini belum anonim. Penyeimbangan kelas: F1 kelas minoritas naik dan lebih baik dari SMOTE, dengan trade-off recall naik dan precision turun.</aside>
 </section>
 
-<!-- ============ 20. KESIMPULAN ============ -->
+<!-- ============ 17. KESIMPULAN ============ -->
 <section class="slide" data-section="Kesimpulan">
     <div class="frame">
-        <p class="eyebrow reveal" style="--i:0">08 · KESIMPULAN</p>
-        <h2 class="reveal" style="--i:1">Tiga hal yang kami bawa pulang</h2>
+        <p class="eyebrow reveal" style="--i:0">KESIMPULAN</p>
+        <h2 class="reveal" style="--i:1">Kesimpulan</h2>
         <div class="points" style="margin-top:10px">
-            <div class="reveal" style="--i:2"><p class="n">1</p><p><b>Replikasi berhasil.</b> Label ODE akurat di semua dataset; data 2D, POWER, dan GAS menyamai paper.</p></div>
-            <div class="reveal" style="--i:3"><p class="n">2</p><p><b>Penyebab ditemukan.</b> Di dimensi tinggi, batch referensi acak membuat label tidak konsisten, sehingga sebaran generator menyusut.</p></div>
-            <div class="reveal" style="--i:4"><p class="n">3</p><p><b>Dua modifikasi, inti metode tetap.</b> KL HEPMASS turun 61%, pelabelan 2,8–3,2× lebih cepat.</p></div>
+            <div class="reveal" style="--i:2"><p class="n">1</p><p><b>Metode jurnal.</b> Model difusi dengan skor tanpa pelatihan membuat pasangan (y, x); MLP dilatih dengan MSE dan membuat sampel dalam satu forward pass.</p></div>
+            <div class="reveal" style="--i:3"><p class="n">2</p><p><b>Hasil implementasi.</b> Baseline menyamai paper pada data 2D, POWER, dan GAS; pada HEPMASS dan MINIBOONE sebaran generator menyusut.</p></div>
+            <div class="reveal" style="--i:4"><p class="n">3</p><p><b>Modifikasi.</b> Penyebabnya label tidak konsisten (I = 31–42%). Batch bersama adaptif dan solver Heun menurunkan KL HEPMASS 61% dan mempercepat pelabelan 2,8–3,2×.</p></div>
         </div>
     </div>
-    <aside class="notes">Kesimpulan: replikasinya berhasil, kami menemukan penyebab masalah di dimensi tinggi, dan dua modifikasi kecil memperbaikinya tanpa mengubah inti metode paper. Keterbatasannya, perbaikan di MINIBOONE masih kecil.</aside>
+    <p class="source">Keterbatasan: MINIBOONE hanya membaik 10% (1.000 titik referensi terlalu sedikit untuk 43 dimensi); std HEPMASS 0,87, belum 1.</p>
+    <aside class="notes">Satu kesimpulan per bagian. Keterbatasan: di MINIBOONE perbaikannya kecil karena satu batch 1.000 titik terlalu sedikit untuk 43 dimensi, dan di HEPMASS sebarannya membaik tetapi belum 1. Langkah berikutnya: evaluasi skor yang dihemat Heun dipakai untuk batch bersama yang lebih besar.</aside>
 </section>
 
-<!-- ============ 21. KETERBATASAN ============ -->
-<section class="slide" data-section="Kesimpulan">
-    <div class="frame">
-        <p class="eyebrow reveal" style="--i:0">08 · KETERBATASAN DAN PENGEMBANGAN</p>
-        <h2 class="reveal" style="--i:1">Yang belum selesai</h2>
-        <div class="points" style="margin-top:10px">
-            <div class="reveal" style="--i:2"><p class="n">1</p><p><b>MINIBOONE hanya membaik 10%</b>, dan sampelnya sedikit lebih dekat ke data latih (rasio penyalinan 0,88 → 0,82). 1.000 titik referensi terlalu sedikit untuk 43 dimensi.</p></div>
-            <div class="reveal" style="--i:3"><p class="n">2</p><p><b>Sebaran HEPMASS naik ke 0,87, belum 1.</b> Pemetaan y → x di 21 dimensi masih terlalu rumit untuk MLP.</p></div>
-            <div class="reveal" style="--i:4"><p class="n">3</p><p><b>Pengembangan:</b> batch bersama yang lebih besar. Heun menghemat 2,5× evaluasi skor, cukup untuk batch 2.500 titik dengan biaya yang sama seperti paper.</p></div>
-        </div>
-    </div>
-    <aside class="notes">Kami juga jujur soal keterbatasan. Di MINIBOONE perbaikannya kecil, dan sampelnya sedikit lebih dekat ke data latih, karena satu batch 1000 titik terlalu sedikit untuk 43 dimensi. Di HEPMASS sebarannya membaik tetapi belum sampai 1. Langkah berikutnya: waktu yang dihemat Heun bisa dipakai untuk batch bersama yang lebih besar dengan biaya total yang sama seperti paper.</aside>
-</section>
-
-<!-- ============ 22. PENUTUP ============ -->
+<!-- ============ 18. PENUTUP ============ -->
 <section class="slide" data-section="Penutup">
     <div class="field" data-shape="ring" style="left:1160px; top:150px; width:660px; height:700px"></div>
     <div class="frame" style="right:820px; justify-content:center; gap:40px">
         <h1 class="reveal" style="--i:0">Terima kasih</h1>
-        <p class="lead reveal" style="--i:1; font-size:34px">Sekarang demo aplikasinya: lintasan ODE secara langsung, data sintetis, penyeimbangan kelas, dan perbandingan replikasi vs modifikasi.</p>
+        <p class="lead reveal" style="--i:1; font-size:34px">Demo aplikasi: data sintetis dari CSV, penyeimbangan kelas, peragaan lintasan ODE, dan perbandingan baseline dengan modifikasi.</p>
         <p class="eq reveal" style="--i:2; font-size:28px; color:var(--orange-t)">streamlit run app.py</p>
         <p class="small reveal" style="--i:3">Liu, Yang, Zhang, Bao, Cao, Zhang (2024). Diffusion-Model-Assisted Supervised Learning of Generative Models for Density Estimation. JMLMC 5(1): 25–38.</p>
     </div>
-    <aside class="notes">Terima kasih. Kami lanjutkan dengan demo aplikasi Streamlit, lalu tanya jawab.</aside>
+    <aside class="notes">Terima kasih. Lanjut ke demo aplikasi Streamlit, lalu tanya jawab.</aside>
 </section>
 
 </main>
@@ -658,7 +639,7 @@ const deck = new SlidePresentation();
    Ctrl+S downloads the edited deck as a new HTML file.
    =========================================== */
 const editor = {
-    key: 'kelompok13-uas-deck-v1',
+    key: 'kelompok13-uas-deck-v3',
     isActive: false,
     targets: () => document.querySelectorAll('.slide h1, .slide h2, .slide h3, .slide p, .slide td, .slide th'),
     toggleEditMode() {

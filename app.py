@@ -1,6 +1,8 @@
 """streamlit run app.py   (from the project folder)
-Playground: how the method works, in 2D. Synthetic data: CSV in, synthetic CSV + fidelity/privacy/usefulness report out.
-Class balancing: grow the rare classes with per-class generators, and test whether it helps. Paper reproduction: train.py results."""
+Playground: how the method works, in 2D.
+Synthetic data: CSV in, synthetic CSV + fidelity/privacy/usefulness report out.
+Class balancing: grow the rare classes with per-class generators, and test whether it helps.
+Paper reproduction: train.py results."""
 import json, os, time
 import streamlit as st
 
@@ -8,14 +10,15 @@ import streamlit as st
 # and Streamlit shows only a grey skeleton until the script emits something.
 st.set_page_config(page_title="Diffusion-labeled generator", layout="wide")
 st.title("Generative models trained with diffusion labels")
-st.caption("Liu et al., *Diffusion-model-assisted supervised learning of generative models for density estimation*, JMLMC 5(1), 2024")
+st.caption("Liu et al., *Diffusion-model-assisted supervised learning of generative models for density estimation*, "
+           "JMLMC 5(1), 2024")
 with st.spinner("Loading PyTorch (first visit only)…"):
     import numpy as np
     import pandas as pd
     import torch
     import matplotlib.pyplot as plt
     import data, sgm
-play, synth, bal, repro = st.tabs(["Playground", "Synthetic data", "Class balancing", "Paper reproduction"])
+synth, bal, play, repro = st.tabs(["Synthetic data", "Class balancing", "Playground", "Paper reproduction"])
 HEART_URL = "https://archive.ics.uci.edu/ml/machine-learning-databases/00519/heart_failure_clinical_records_dataset.csv"
 
 
@@ -168,14 +171,19 @@ with synth:
                 cols, real, out, kl, cr, cs, dcr_syn, dcr_new = (
                     s[k] for k in ("cols", "real", "out", "kl", "cr", "cs", "dcr_syn", "dcr_new"))
 
+                if dcr_syn < 0.8 * dcr_new:
+                    st.warning("Synthetic rows sit noticeably closer to training rows than unseen real rows do: "
+                               "the generator partly reproduces training records. Don't treat this output as anonymized.")
+                else:
+                    st.success("Synthetic rows are not noticeably closer to training rows than unseen real rows are: "
+                               "no sign of the generator copying training records.")
                 m = st.columns(3)
                 m[0].metric("Mean marginal KL (lower is better)", f"{np.mean(kl):.3f}")
                 m[1].metric("Mean |Δ correlation|", f"{np.abs(cr - cs).mean():.3f}")
                 m[2].metric("Median distance to closest training row", f"{dcr_syn:.2f}",
                             f"{dcr_syn / dcr_new - 1:+.0%} vs unseen real rows ({dcr_new:.2f})")
-                if dcr_syn < 0.8 * dcr_new:
-                    st.warning("Synthetic rows sit noticeably closer to training rows than unseen real rows do: "
-                               "the generator partly reproduces training records. Don't treat this output as anonymized.")
+                st.download_button("Download synthetic CSV", pd.DataFrame(out, columns=cols).to_csv(index=False),
+                                   "synthetic.csv", "text/csv", type="primary")
                 if s["logged"]:
                     st.caption(f"Modeled on a log scale (long right tail): {', '.join(map(str, s['logged']))}")
 
@@ -228,9 +236,6 @@ with synth:
                     m = st.columns(2)
                     m[0].metric(f"{metric}, trained on real rows", f"{real_score:.3f}")
                     m[1].metric(f"{metric}, trained on synthetic rows", f"{syn_score:.3f}", f"{syn_score - real_score:+.3f}")
-
-                st.download_button("Download synthetic CSV", pd.DataFrame(out, columns=cols).to_csv(index=False),
-                                   "synthetic.csv", "text/csv", type="primary")
 
 
 with bal:

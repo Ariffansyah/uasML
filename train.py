@@ -90,7 +90,8 @@ def run(name, epochs=None, relabel=False, eval_only=False, mod=False):
     if relabel or not os.path.exists(out + "labels.pt"):
         t0 = time.time()
         y, xl = sgm.make_labels(torch.from_numpy(train), c["m"], c["steps"], c["n_ref"], c["chunk"],
-                                shared_ref=c.get("shared_ref", False), heun=c.get("heun", False), progress=lambda k, n: print(f"\r[{name}] ODE labeling chunk {k}/{n}", end="", flush=True))
+                                shared_ref=c.get("shared_ref", False), heun=c.get("heun", False),
+                                progress=lambda k, n: print(f"\r[{name}] ODE labeling chunk {k}/{n}", end="", flush=True))
         torch.save(dict(y=y, x=xl, sec=time.time() - t0), out + "labels.pt")
         print()
     lab = torch.load(out + "labels.pt")

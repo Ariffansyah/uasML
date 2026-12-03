@@ -11,8 +11,10 @@ estimation*, JMLMC 5(1):25–38, 2024, plus a Streamlit application.
 | `ablation_refs.py` | Experiment behind METODE.md §5.5: how the score's reference batch affects the generator on HEPMASS. |
 | `ablation_solver.py` | Experiment behind METODE.md §5.6: Heun with 100 steps vs the paper's 500 Euler steps. |
 | `compare.py` | Paper replication vs our modified version (`train.py --mod`): `runs/compare*.png`, `runs/compare.json`. |
+| `plot_toys.py` | 2D figure for the slides and report (`presentasi/img/toys.png`): samples with the KDE contours behind the cross entropy. |
 | `app.py` | Streamlit app: 2D playground, CSV → synthetic data with fidelity/privacy/usefulness checks, class balancing, and a table of your reproduction runs. |
 | `balance_experiment.py` | Class balancing experiment (METODE.md §7.3): diffusion generator vs SMOTE, class weights, random oversampling. |
+| `laporan/` | Full report (`laporan.tex` → `laporan.pdf`, UNESA cover): paper method, implementation steps, modification, plus all training figures and per-run/per-dimension tables. Rebuild: `cd laporan && latexmk -pdf laporan.tex`. |
 
 ## Setup
 

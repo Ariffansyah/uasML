@@ -1,0 +1,2371 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[margin=3cm]{geometry}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{times}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\usepackage{titlesec}
+\usepackage{float}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{booktabs}
+\usepackage{calc}
+\usepackage{listings}
+\tolerance=1400
+\emergencystretch=3em
+\renewcommand{\contentsname}{Daftar Isi}
+\renewcommand{\figurename}{Gambar}
+\renewcommand{\tablename}{Tabel}
+% gambar hasil ada di folder proyek (runs/, presentasi/img/), satu tingkat di atas laporan/
+\graphicspath{{../}}
+% font Times di pdflatex tidak punya simbol ini sebagai teks
+\DeclareUnicodeCharacter{2192}{\ensuremath{\rightarrow}}
+\DeclareUnicodeCharacter{2248}{\ensuremath{\approx}}
+\DeclareUnicodeCharacter{2212}{\ensuremath{-}}
+% tabel tanpa judul memakai counter ini supaya nomor tabel tidak ikut bertambah
+\newcounter{none}
+\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+
+\titleformat{\section}[display]
+  {\centering\normalfont\bfseries\Large}
+  {BAB \Roman{section}}
+  {0.5em}
+  {\MakeUppercase}
+\titlespacing*{\section}{0pt}{0pt}{1.5em}
+\newcommand{\bab}[1]{\clearpage\section{#1}}
+
+\lstset{
+  language=Python,
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  upquote=true,
+  frame=single,
+}
+
+% ==== ISI TEMPLATE DI SINI ====
+\newcommand{\judulLaporan}{LAPORAN UJIAN AKHIR SEMESTER MACHINE LEARNING}
+\newcommand{\subJudul}{``Model Generatif Terawasi dengan Label dari Model Difusi:\\Replikasi dan Modifikasi Liu dkk. (2024)''}
+\newcommand{\logoFile}{logo.png}
+\newcommand{\dosenPengampu}{Dr. Ir. Ricky Eka Putra, S.Kom., M.Kom.}
+\newcommand{\penyusun}{%
+Mohammad Ariffansyah & (24051204099) \\
+Ananda Whisnu Nur Hidayat & (24051204096) \\
+Josua Moreno Silitonga & (24051204091) \\
+}
+\newcommand{\prodi}{PRODI S1 TEKNIK INFORMATIKA}
+\newcommand{\fakultas}{FAKULTAS TEKNIK}
+\newcommand{\universitas}{UNIVERSITAS NEGERI SURABAYA}
+\newcommand{\tahun}{2026}
+% ==== AKHIR BAGIAN YANG PERLU DIUBAH ====
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{1cm}
+{\bfseries \judulLaporan \par}
+\vspace{0.8cm}
+{\bfseries \subJudul \par}
+\vfill
+\includegraphics[width=4.5cm]{\logoFile}
+\vfill
+{\bfseries DOSEN PENGAMPU :\par}
+\vspace{0.2cm}
+{\bfseries \dosenPengampu \par}
+\vspace{1cm}
+{\bfseries DISUSUN OLEH KELOMPOK 13 :\par}
+\vspace{0.3cm}
+\begin{tabular}{l@{\hspace{2cm}}l}
+\penyusun
+\end{tabular}
+\vfill
+{\bfseries \prodi \par}
+\vspace{0.3cm}
+{\bfseries \fakultas \par}
+\vspace{0.3cm}
+{\bfseries \universitas \par}
+\vspace{0.6cm}
+{\bfseries \tahun \par}
+\end{titlepage}
+
+\tableofcontents
+\clearpage
+
+\section*{Ringkasan}
+\addcontentsline{toc}{section}{Ringkasan}
+
+Laporan ini mereplikasi metode Liu dkk. (2024) dan disusun dalam tiga
+bagian: \textbf{metode yang dipakai jurnal} (BAB I), \textbf{hasil
+implementasi} kami dalam empat langkah (BAB II), dan
+\textbf{modifikasi}, juga dalam empat langkah (BAB III). Semua kode
+ditulis ulang dari nol dengan PyTorch dan dijalankan di CPU pada dataset
+yang sama dengan paper (4 dataset 2D sintetis dan 4 dataset UCI: POWER,
+GAS, HEPMASS, MINIBOONE).
+
+\textbf{Metode jurnal.} Model difusi dipakai \textbf{bukan} sebagai
+generator, melainkan sebagai \textbf{mesin pembuat label}. Skor dihitung
+langsung dari data tanpa melatih jaringan saraf, ODE difusi membawa
+noise Gaussian \(y\) ke sampel data \(x\), dan pasangan \((y, x)\)
+dipakai untuk melatih MLP biasa dengan loss MSE. Setelah terlatih,
+sampel baru cukup dibuat dengan satu \emph{forward pass}.
+
+\textbf{Hasil implementasi.} Label hasil ODE akurat di keempat dataset
+UCI (KL marjinal \(\le\) 0,02), POWER dan GAS mereproduksi paper dengan
+baik, dan 100.000 sampel dibuat dalam 0,1--1,5 detik di CPU. Pada
+HEPMASS (21-D) dan MINIBOONE (43-D) sebaran sampel generator menyusut
+(simpangan baku 0,76--0,96). Hasil ini menjadi baseline untuk
+modifikasi.
+
+\textbf{Modifikasi.} Kami membuktikan bahwa penyusutan itu disebabkan
+label yang tidak konsisten antar-potongan lintasan (41\% variansi label
+HEPMASS hanya ditentukan oleh pilihan batch referensi skor). Kami
+menambahkan dua modifikasi yang tetap memakai inti metode paper:
+\textbf{batch referensi skor bersama} yang dipakai otomatis hanya jika
+label tidak konsisten, dan \textbf{solver ODE Heun} 100 langkah.
+Hasilnya, KL generator HEPMASS turun \textbf{61\%} (0,110 → 0,043) dan
+pelabelan \textbf{2,8--3,2× lebih cepat} di semua dataset.
+
+Versi modifikasi juga dipakai di aplikasi web (Streamlit). Data sintetis
+dari aplikasi hampir sama bergunanya dengan data asli untuk memprediksi
+kematian pasien gagal jantung (AUC 0,870 vs 0,917), dan pada
+ketidakseimbangan kelas 80/20 generator difusi menaikkan recall kelas
+minoritas sekitar 0,22, setara atau lebih baik dari SMOTE (Lampiran E).
+
+\bab{Metode pada Jurnal}\label{metode-pada-jurnal}
+
+Bagian ini menjelaskan model dan metode yang dipakai paper: masalah yang
+diselesaikan, model difusi yang dipakai untuk membuat label (Persamaan
+3--13), dan Algorithm 1 yang melatih generator dengan regresi MSE. Nomor
+persamaan mengikuti paper.
+
+\subsection{Permasalahan Estimasi Densitas}
+
+Diberikan sekumpulan data
+\(\mathcal{X} = \{x_1, \dots, x_J\} \subset \mathbb{R}^d\) yang berasal
+dari distribusi \(p(x)\) yang tidak diketahui. Tujuannya adalah
+membangun model yang bisa menghasilkan sampel baru dari \(p(x)\)
+sebanyak apa pun. Model generatif yang dicari berbentuk:
+
+\[X = F(Y; \theta), \qquad Y \sim \mathcal{N}(0, I_d)\]
+
+yaitu fungsi \(F\) yang memetakan noise Gaussian \(Y\) ke data \(X\).
+Setelah \(F\) dilatih, sampel baru didapat cukup dengan mengambil \(y\)
+acak lalu menghitung \(F(y)\).
+
+\subsection{Keterbatasan Metode Generatif Sebelumnya}
+
+Masalah utamanya adalah \textbf{tidak ada label}: untuk setiap data
+\(x_j\) kita tidak tahu \(y\) mana pasangannya. Karena itu \(F\) tidak
+bisa dilatih dengan regresi MSE biasa, dan metode yang ada memakai loss
+tak-terawasi (\emph{unsupervised}) yang masing-masing punya kelemahan:
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\caption{Kelemahan metode generatif yang umum.}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Metode
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Cara melatih
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Kelemahan
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Metode
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Cara melatih
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Kelemahan
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+GAN & Adversarial loss & Mode collapse, gradien hilang, pelatihan tidak
+stabil \\
+Normalizing flow & Maximum likelihood lewat rumus perubahan variabel &
+Arsitektur harus bisa dibalik (invertible) dan determinan Jacobian harus
+mudah dihitung \\
+Model difusi & Score matching & Sampling lambat karena harus
+menyelesaikan SDE/ODE ratusan langkah, dan butuh jaringan saraf untuk
+mempelajari skor \\
+\end{longtable}
+
+\subsection{Gagasan Utama Paper}
+
+Jika kita bisa \textbf{membuat pasangan berlabel} \((y_m, x_m)\), maka
+\(F\) cukup dilatih dengan MSE:
+\(\min_\theta \sum_m \lVert F(y_m;\theta) - x_m \rVert^2\). Paper ini
+membuat pasangan tersebut dengan model difusi berbasis skor, dan skornya
+pun dihitung \textbf{tanpa melatih jaringan saraf} (\emph{training-free
+score estimation}).
+
+\subsection{Proses Difusi Maju (Forward SDE)}
+
+Model difusi didefinisikan pada waktu \(t \in [0, 1]\). SDE maju
+mengubah data (\(t = 0\)) menjadi noise Gaussian (\(t = 1\)):
+
+\[dZ_t = b(t) Z_t\, dt + \sigma(t)\, dW_t, \qquad Z_0 = X,\; Z_1 = Y \tag{3}\]
+
+dengan koefisien
+
+\[b(t) = \frac{d \log \alpha_t}{dt}, \qquad \sigma^2(t) = \frac{d\beta_t^2}{dt} - 2\frac{d \log \alpha_t}{dt}\beta_t^2 \tag{4}\]
+
+\[\alpha_t = 1 - t, \qquad \beta_t^2 = t \tag{5}\]
+
+Dengan pilihan ini, distribusi bersyarat \(Z_t\) diberikan \(Z_0\)
+adalah Gaussian:
+
+\[Q(Z_t \mid Z_0) = \mathcal{N}(\alpha_t Z_0,\; \beta_t^2 I_d) \tag{6}\]
+
+Artinya pada waktu \(t\), data ``dikecilkan'' dengan faktor \(\alpha_t\)
+lalu ditambah noise dengan variansi \(\beta_t^2\). Pada \(t = 1\)
+hasilnya \(\mathcal{N}(0, I)\) apa pun distribusi datanya.
+
+\textbf{Alasan pemilihan jadwal.} \(\alpha_t = 1 - t\) dan \(\beta_t^2 = t\)
+adalah jadwal linier paling sederhana yang ujungnya tepat
+\(\mathcal{N}(0, I)\) untuk data apa pun, sehingga ODE pada Bagian 1.5
+cukup dimulai dari noise Gaussian standar. Karena \(Q(Z_t \mid Z_0)\)
+Gaussian, skornya punya rumus tertutup (Bagian 1.6). Koefisien
+\(\sigma^2(t)\) pada (4) dipilih agar variansi noise proses maju tepat
+\(\beta_t^2\) di setiap \(t\).
+
+\subsection{Proses Difusi Mundur dan ODE}
+
+Arah sebaliknya (noise → data) diberikan oleh SDE mundur:
+
+\[dZ_t = \left[b(t) Z_t - \sigma^2(t) S(Z_t, t)\right] dt + \sigma(t)\, d\overleftarrow{W}_t \tag{7}\]
+
+dengan \(S(z, t) = \nabla_z \log Q(Z_t = z)\) adalah \textbf{fungsi
+skor} (8). Seluruh informasi tentang distribusi data tersimpan di fungsi
+skor ini.
+
+Masalahnya, SDE bersifat acak: titik awal \(y\) yang sama bisa berakhir
+di \(x\) yang berbeda, sehingga hubungan \(y \to x\) tidak bisa
+dipelajari sebagai fungsi. Karena itu paper memakai \textbf{ODE} yang
+distribusi marjinalnya sama dengan SDE tetapi deterministik:
+
+\[dZ_t = \left[b(t) Z_t - \tfrac{1}{2}\sigma^2(t) S(Z_t, t)\right] dt \tag{13}\]
+
+ODE ini memberikan pemetaan \(y \mapsto x\) yang mulus dan
+deterministik, sehingga cocok dijadikan label untuk regresi (Gambar 1).
+
+\textbf{Asal faktor ½.} Pada SDE (7), suku noise
+\(\sigma(t)\,d\overleftarrow{W}_t\) mengubah distribusi seperti drift
+\(+\tfrac12\sigma^2(t) S\). Jika noise dihapus, efek itu dipindahkan ke
+drift: \(-\sigma^2 S + \tfrac12\sigma^2 S = -\tfrac12\sigma^2 S\).
+Karena itu ODE (13) punya distribusi marjinal yang sama dengan SDE (7)
+di setiap \(t\) (Song dkk., 2021). Suku \(b(t)Z_t\) membalik penyusutan
+\(\alpha_t\) dari proses maju, sedangkan suku skor menarik titik ke
+daerah yang padat data.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\linewidth,height=\textheight,keepaspectratio,alt={Lintasan ODE (13) dari noise y \textbackslash sim \textbackslash mathcal\{N\}(0, I) pada t = 1 (abu-abu) ke label x pada t = 0 (biru tua), untuk campuran 6 Gaussian. Setiap y dibawa ke satu x secara deterministik.}]{presentasi/img/trajectories.png}
+\caption{Lintasan ODE (13) dari noise \(y \sim \mathcal{N}(0, I)\) pada
+\(t = 1\) (abu-abu) ke label \(x\) pada \(t = 0\) (biru tua), untuk
+campuran 6 Gaussian. Setiap \(y\) dibawa ke satu \(x\) secara
+deterministik.}
+\end{figure}
+
+\subsection{Estimasi Skor Tanpa Pelatihan (Training-Free)}
+
+Biasanya skor dipelajari oleh jaringan saraf. Paper ini menurunkan rumus
+skor secara langsung. Karena
+\(Q(Z_t) = \int Q(Z_t \mid Z_0)\, Q(Z_0)\, dZ_0\) dan
+\(Q(Z_t \mid Z_0)\) Gaussian, diperoleh:
+
+\[S(z, t) = \int -\frac{z - \alpha_t Z_0}{\beta_t^2}\; w_t(z, Z_0)\; Q(Z_0)\, dZ_0 \tag{9}\]
+
+\[w_t(z, Z_0) = \frac{Q(z \mid Z_0)}{\int Q(z \mid Z_0')\, Q(Z_0')\, dZ_0'} \tag{10}\]
+
+Integral terhadap \(Q(Z_0)\) (distribusi data) diaproksimasi dengan
+Monte Carlo memakai mini-batch data \(\{x_{j_n}\}_{n=1}^N\):
+
+\[S(z, t) \approx \bar S(z, t) = \sum_{n=1}^{N} -\frac{z - \alpha_t x_{j_n}}{\beta_t^2}\; \bar w_t(z, x_{j_n}) \tag{11}\]
+
+\[\bar w_t(z, x_{j_n}) = \frac{Q(z \mid x_{j_n})}{\sum_{m=1}^{N} Q(z \mid x_{j_m})} \tag{12}\]
+
+\textbf{Intuisi:} skor di titik \(z\) adalah rata-rata berbobot dari
+arah ``menuju setiap titik data (yang sudah diskalakan \(\alpha_t\))''.
+Bobotnya sebanding dengan likelihood Gaussian, jadi titik data yang
+dekat dengan \(z\) punya pengaruh paling besar. Tidak ada jaringan saraf
+yang perlu dilatih.
+
+\subsection{Algoritma Pelatihan Generator (Algorithm 1)}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Ambil \(M\) sampel \(y_1, \dots, y_M \sim \mathcal{N}(0, I_d)\).
+\item
+  Untuk setiap \(y_m\), selesaikan ODE (13) dari \(t = 1\) ke \(t = 0\)
+  dengan skor dari (11)--(12). Hasil akhirnya adalah \(x_m\).
+\item
+  Kumpulkan data berlabel
+  \(\mathcal{D}_{\text{train}} = \{(y_m, x_m)\}_{m=1}^{M}\).
+\item
+  Latih \(F(y; \theta)\) dengan loss MSE pada
+  \(\mathcal{D}_{\text{train}}\).
+\end{enumerate}
+
+Catatan penting: \(x_m\) \textbf{bukan} salinan data asli, melainkan
+sampel baru yang mengikuti distribusi data. Jumlahnya (\(M\)) juga boleh
+jauh lebih besar dari jumlah data asli, yang membantu mengurangi
+overfitting.
+
+\textbf{Alasan loss MSE sudah cukup.} Minimizer loss MSE adalah rata-rata bersyarat
+\(F^*(y) = \mathbb{E}[x \mid y]\). Karena ODE deterministik, \(x\)
+ditentukan penuh oleh \(y\), sehingga \(\mathbb{E}[x \mid y] = x(y)\)
+dan \(F\) mempelajari pemetaan ODE itu sendiri. Asumsi ini (label
+ditentukan penuh oleh \(y\)) ternyata tidak terpenuhi pada data
+berdimensi tinggi; dampaknya dibahas di Bagian 3.1.
+
+\subsection{Keunggulan Dibanding Metode Lain}
+
+\begin{itemize}
+\tightlist
+\item
+  Dibanding \textbf{normalizing flow}: \(F\) tidak perlu bisa dibalik
+  dan tidak ada determinan Jacobian, jadi cukup MLP biasa.
+\item
+  Dibanding \textbf{model difusi}: setelah \(F\) terlatih, sampling
+  hanya butuh \textbf{satu forward pass} (tanpa ratusan langkah ODE),
+  sehingga jauh lebih cepat.
+\item
+  Dibanding \textbf{GAN}: pelatihannya regresi MSE biasa yang stabil.
+\end{itemize}
+
+\bab{Implementasi dan Hasil}\label{implementasi-dan-hasil}
+
+Implementasi dikerjakan dalam empat langkah berurutan:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Menyiapkan baseline} (Bagian 2.1): dataset, kode metode paper,
+  hyperparameter, dan verifikasi kode.
+\item
+  \textbf{Membuat data berlabel dengan ODE} (Bagian 2.2).
+\item
+  \textbf{Melatih generator MLP} (Bagian 2.3).
+\item
+  \textbf{Mengevaluasi hasil dan membandingkannya dengan paper} (Bagian
+  2.4).
+\end{enumerate}
+
+Hasil langkah 4 adalah \textbf{baseline}: metode paper apa adanya, yang
+menjadi pembanding untuk modifikasi di BAB III.
+
+\subsection{Langkah 1: Menyiapkan Baseline}
+
+Baseline adalah metode paper yang ditulis ulang apa adanya: skor tanpa
+pelatihan (11)--(12) dengan batch referensi acak 1.000 titik untuk
+setiap potongan lintasan, ODE (13) yang diselesaikan dengan Euler
+eksplisit 500 langkah, dan MLP yang dilatih dengan MSE. Persiapannya
+meliputi dataset, kode, hyperparameter, dan verifikasi.
+
+\subsubsection{Dataset dan Preprocessing}
+
+\textbf{Dataset 2D (Bagian 4.1 paper).} Masing-masing 1000 titik data
+latih, ditambah 2000 titik baru untuk evaluasi: \texttt{gaussians} (6
+Gaussian melingkar, seperti Gambar 2 paper), \texttt{moons} (dua bulan
+sabit), \texttt{spirals} (dua spiral versi FFJORD), dan
+\texttt{checkerboard} (papan catur; densitasnya tidak kontinu, kasus
+tersulit untuk \(F\) yang mulus). Paper memakai dataset ``Diffeqml''
+(logo pustaka torchdyn); kami menggantinya dengan \texttt{checkerboard}.
+
+\textbf{Dataset UCI (Bagian 4.2 paper).} Preprocessing mengikuti
+Papamakarios dkk. (2017, MAF), sama seperti kode penulis: setiap dimensi
+dinormalisasi ke rata-rata 0 dan simpangan baku 1, atribut diskret
+dibuang, atribut dengan korelasi Pearson \textgreater{} 0,98 dibuang,
+lalu data dibagi menjadi train/validation/test. Data latih POWER, GAS,
+dan HEPMASS dibatasi 200.000 baris (mengikuti kode penulis).
+
+\begin{longtable}[]{@{}llll@{}}
+\caption{Dataset UCI yang dipakai.}\tabularnewline
+\toprule\noalign{}
+Dataset & Dimensi & Data latih & Data uji \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+Dataset & Dimensi & Data latih & Data uji \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+POWER & 6 & 200.000 & 204.928 \\
+GAS & 8 & 200.000 & 105.206 \\
+HEPMASS & 21 & 200.000 & 174.987 \\
+MINIBOONE & 43 & 29.556 & 3.648 \\
+\end{longtable}
+
+Dua kendala yang kami temui dan selesaikan:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{File GAS tidak bisa dibaca pandas versi baru.} File
+  \texttt{ethylene\_CO.pickle} dari MAF dibuat dengan Python 2 dan
+  pandas 0.x. Kami menulis unpickler kecil (\texttt{data.\_maf\_pickle})
+  yang membaca array mentahnya dan menyusun ulang DataFrame-nya.
+\item
+  \textbf{HEPMASS 21 dimensi, bukan 11.} Paper menyebut HEPMASS 11
+  dimensi, tetapi loader resmi penulis (preprocessing MAF) menghasilkan
+  21 dimensi, yaitu ukuran standar HEPMASS di literatur. Kami memakai 21
+  dimensi dan mencatat perbedaan ini.
+\end{itemize}
+
+\subsubsection{Struktur Kode Program}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\caption{Struktur kode proyek.}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+File
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Isi
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+File
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Isi
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{sgm.py} & Inti metode: jadwal \(\alpha_t, \beta_t^2\), estimasi
+skor (11)--(12), ODE (13), pembuatan label, MLP, dan pelatihan MSE.
+\texttt{python\ sgm.py} menjalankan uji otomatis. \\
+\texttt{data.py} & Dataset 2D sintetis dan pemuat (loader) POWER / GAS /
+HEPMASS / MINIBOONE dengan preprocessing yang sama seperti penulis
+paper. \\
+\texttt{train.py} & Eksperimen Bagian 4 paper: membuat label, melatih
+generator, menghitung metrik, dan menyimpan gambar ke
+\texttt{runs/\textless{}nama\textgreater{}/}. Opsi \texttt{-\/-mod}
+menjalankan versi modifikasi. \\
+\texttt{ablation\_refs.py} & Eksperimen batch referensi skor (Bagian
+3.2). \\
+\texttt{ablation\_solver.py} & Eksperimen solver ODE Euler vs Heun
+(Bagian 3.3). \\
+\texttt{compare.py} & Perbandingan replikasi vs versi modifikasi (Bagian
+3.4). \\
+\texttt{balance\_experiment.py} & Eksperimen penyeimbangan kelas
+(Lampiran E). \\
+\texttt{app.py} & Aplikasi Streamlit (Synthetic data, Class balancing,
+Playground, Paper reproduction). \\
+\end{longtable}
+
+Seluruh kode berjalan di \textbf{CPU} (laptop AMD Ryzen 5 6600H, 6 core,
+tanpa GPU CUDA). Paper memakai GPU NVIDIA RTX A5000. Selain paper, kami
+juga membaca \textbf{kode resmi penulis}
+(github.com/mlmathphy/supervised\_generative\_model) karena beberapa
+detail (jadwal, ukuran batch skor, jumlah label) tidak tertulis lengkap
+di paper.
+
+\subsubsection{Implementasi Persamaan ke Kode}
+
+\textbf{Jadwal \(\alpha_t\) dan \(\beta_t^2\) (Persamaan 4--5).}
+
+\begin{lstlisting}
+S = 0.99
+def alpha(t): return 1 - S * t
+def beta2(t): return 1 - S + S * t
+def b(t): return -S / alpha(t)                    # d log(alpha_t)/dt
+def sigma2(t): return S - 2 * b(t) * beta2(t)     # d beta_t^2/dt - 2 b(t) beta_t^2
+\end{lstlisting}
+
+Paper menulis \(\alpha_t = 1 - t\) dan \(\beta_t^2 = t\). Dengan rumus
+itu \(b(t) = -1/(1-t)\) menjadi tak hingga di \(t = 1\), dan
+\(1/\beta_t^2\) tak hingga di \(t = 0\). Kode penulis memakai versi yang
+sedikit digeser, \(\alpha_t = 1 - 0{,}99t\) dan
+\(\beta_t^2 = 0{,}01 + 0{,}99t\), dan kami mengikutinya.
+
+\textbf{Estimasi skor (Persamaan 11--12).}
+
+\begin{lstlisting}
+def score(z, t, x0):
+    a, v = alpha(t), beta2(t)
+    ax0 = a * x0
+    w = torch.softmax((z @ ax0.T - 0.5 * ax0.square().sum(1)) / v, dim=1)
+    return -(z - w @ ax0) / v
+\end{lstlisting}
+
+Tiga hal yang kami lakukan di sini:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Bobot (12) dihitung dengan softmax.}
+  \(Q(z \mid x_n) \propto \exp\left(-\lVert z - \alpha_t x_n \rVert^2 / 2\beta_t^2\right)\),
+  sehingga normalisasi pada (12) persis sama dengan softmax dari
+  \(-\lVert z - \alpha_t x_n \rVert^2 / 2\beta_t^2\). Hasilnya identik
+  secara matematis, tetapi stabil secara numerik. Kode penulis memakai
+  \texttt{exp} langsung; di dekat \(t = 0\) (\(\beta_t^2 = 0{,}01\))
+  semua nilai \texttt{exp} bisa menjadi 0 dan menghasilkan pembagian 0/0
+  (NaN).
+\item
+  \textbf{Penyederhanaan jumlahan (11).} Karena \(\sum_n \bar w_n = 1\):
+  \[\sum_n -\frac{z - \alpha_t x_n}{\beta_t^2}\,\bar w_n = -\frac{z - \alpha_t \sum_n \bar w_n x_n}{\beta_t^2}\]
+  Jadi skor cukup dihitung dari satu perkalian matriks
+  \texttt{w\ @\ x0}, tanpa membentuk tensor besar berukuran (jumlah
+  titik × \(N\) × \(d\)). Memori turun dari \(O(BNd)\) menjadi
+  \(O(BN)\).
+\item
+  \textbf{Jarak tanpa \texttt{cdist}.}
+  \(-\lVert z - \alpha_t x_n \rVert^2 / 2\beta_t^2 = \left(z \cdot \alpha_t x_n - \tfrac{1}{2}\lVert \alpha_t x_n \rVert^2\right)/\beta_t^2 - \lVert z \rVert^2 / 2\beta_t^2\).
+  Suku terakhir sama untuk semua \(n\), sehingga tidak mengubah hasil
+  softmax dan boleh dibuang. Bobot cukup dihitung dari satu perkalian
+  matriks \texttt{z\ @\ ax0.T}. Hasilnya identik (selisih relatif
+  \(\le 10^{-5}\), setara pembulatan float32) dan sekitar 20\% lebih
+  cepat.
+\end{enumerate}
+
+\textbf{ODE (Persamaan 13) dengan metode Euler eksplisit.}
+
+\begin{lstlisting}
+def ode(z, x0, steps, path=None):
+    dt = 1 / steps
+    for i in range(steps):
+        t = 1 - i * dt
+        z = z - dt * (b(t) * z - 0.5 * sigma2(t) * score(z, t, x0))
+        if path is not None: path.append(z)
+    return z
+\end{lstlisting}
+
+Integrasi berjalan mundur dari \(t = 1\) ke \(t = 0\), sehingga
+langkahnya \(z \leftarrow z - \Delta t \cdot \text{drift}\).
+
+\textbf{Pembuatan label (Algorithm 1, langkah 1--3).}
+
+\begin{lstlisting}
+def make_labels(x, m, steps=500, n_ref=1000, chunk=5000, ...):
+    y = torch.randn(m, x.shape[1])
+    for z in y.split(chunk):
+        x0 = x[torch.randperm(len(x))[:n_ref]]   # batch referensi untuk skor
+        out.append(ode(z, x0, steps))
+    return y, torch.cat(out)
+\end{lstlisting}
+
+\(M\) lintasan diproses per potongan (\emph{chunk}) 5000 lintasan
+(MINIBOONE: 2000). Setiap potongan memakai 1000 titik data acak sebagai
+batch referensi Monte Carlo, sama seperti kode penulis.
+
+\textbf{Generator dan pelatihan (Algorithm 1, langkah 4).} Generator
+adalah MLP (Linear → Tanh, diulang sebanyak jumlah hidden layer, lalu
+Linear) dengan loss MSE \texttt{(net(y)\ -\ x).square().sum(1).mean()},
+dioptimasi dengan Adam dan jadwal learning rate cosine.
+
+\subsubsection{Hyperparameter}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 4\tabcolsep) * \real{0.3333}}@{}}
+\caption{Hyperparameter paper dan implementasi kami
+(replikasi).}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Paper
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Implementasi kami
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Paper
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Implementasi kami
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\textbf{Data 2D} & & \\
+Jumlah label \(M\) & 1000 & 1000 \\
+Langkah ODE & 100 & 100 \\
+Generator & 4 hidden layer × 100 neuron & sama (tanh) \\
+Optimasi & Adam, lr 0,005, 5000 epoch & sama (full batch, LR cosine) \\
+\textbf{Data UCI} & & \\
+Jumlah label \(M\) & (tidak disebut; kode: 200.000) & 200.000 \\
+Langkah ODE & 500 (Euler eksplisit) & 500 \\
+Batch referensi skor \(N\) & 5000 (kode: 1000) & 1000 \\
+Hidden neuron & POWER 256, GAS 512, HEPMASS 1024, MINIBOONE 1400 &
+sama \\
+Jumlah hidden layer & 1 (kode: 2) & 2 \\
+Optimasi & Adam, lr 0,01 (kode: 0,002), 20.000 iterasi full batch di GPU
+& Adam, lr 0,002, mini-batch 1024, 100 epoch ≈ 20.000 langkah, LR
+cosine \\
+\end{longtable}
+
+Pelatihan full batch 200.000 data × 20.000 iterasi terlalu berat untuk
+CPU, jadi kami memakai mini-batch dengan jumlah langkah optimasi yang
+setara.
+
+\subsubsection{Verifikasi Implementasi}
+
+\texttt{python\ sgm.py} menjalankan tiga uji otomatis, dan
+\textbf{ketiganya lulus}:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Uji skor.} Jika data \(\sim \mathcal{N}(0, I)\), maka
+  \(Z_t \sim \mathcal{N}(0, (\alpha_t^2 + \beta_t^2) I)\) dan skor
+  eksaknya \(-z/(\alpha_t^2 + \beta_t^2)\). Estimasi Monte Carlo kami
+  harus mendekati nilai eksak ini dengan galat relatif \textless{} 5\%
+  pada \(t = 0{,}2;\ 0{,}5;\ 0{,}9\).
+\item
+  \textbf{Uji label.} Untuk data campuran dua Gaussian, label hasil ODE
+  harus punya rata-rata dan simpangan baku yang sama dengan data
+  (toleransi 0,15).
+\item
+  \textbf{Uji solver.} Heun 100 langkah harus mendarat di titik yang
+  sama dengan Euler 500 langkah (median selisih \textless{} 0,05).
+\end{enumerate}
+
+\subsection{Langkah 2: Membuat Data Berlabel dengan ODE}
+
+Untuk setiap dataset dibuat \(M\) noise \(y_m \sim \mathcal{N}(0, I)\),
+lalu masing-masing dibawa ke label \(x_m\) oleh ODE (13)
+(\texttt{train.py}, fungsi \texttt{sgm.make\_labels}):
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Data 2D:} \(M = 1.000\), Euler 100 langkah, batch referensi
+  berisi seluruh 1.000 titik data. Waktu 0,1--0,6 detik per dataset.
+\item
+  \textbf{Data UCI:} \(M = 200.000\), Euler 500 langkah, dalam potongan
+  5.000 lintasan (MINIBOONE: 2.000); setiap potongan memakai batch
+  referensi acak 1.000 titik. Waktu 320--385 detik per dataset di CPU
+  (paper di GPU: 65--408 detik).
+\end{itemize}
+
+Pelabelan adalah tahap termahal dari seluruh metode, dan hampir seluruh
+biayanya adalah evaluasi skor (satu per langkah Euler). Label disimpan
+ke \texttt{runs/\textless{}nama\textgreater{}/labels.pt}, sehingga
+langkah 3 bisa diulang tanpa menjalankan ODE lagi. Kualitas label
+dievaluasi di langkah 4.
+
+\subsection{Langkah 3: Melatih Generator MLP}
+
+Generator \(F\) adalah MLP (Linear → Tanh per hidden layer, lalu Linear)
+yang dilatih dengan loss MSE pada pasangan \((y_m, x_m)\) dari langkah 2
+(\texttt{sgm.fit}), dengan optimizer Adam dan jadwal learning rate
+cosine:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Data 2D:} 4 hidden layer × 100 neuron, lr 0,005, 5.000 epoch
+  full batch. Waktu 11--14 detik.
+\item
+  \textbf{Data UCI:} 2 hidden layer, 256--1.400 neuron, lr 0,002,
+  mini-batch 1.024, 100 epoch (±20.000 langkah optimasi). Paper memakai
+  20.000 iterasi full batch di GPU; di CPU itu terlalu berat, sehingga
+  kami memakai mini-batch dengan jumlah langkah yang setara. Waktu
+  75--772 detik.
+\end{itemize}
+
+Setelah dilatih, sampel baru dibuat dengan satu forward pass: 100.000
+sampel dalam 0,1--1,5 detik.
+
+\subsection{Langkah 4: Evaluasi dan Perbandingan dengan Paper}
+
+Kualitas label dan sampel generator diukur dengan metrik yang sama
+dengan paper, lalu dibandingkan dengan angka di paper.
+
+\subsubsection{Metrik Evaluasi}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Cross entropy (data 2D, seperti Gambar 2 paper):}
+  \(H = -\frac{1}{2000}\sum_{i} \log q(x_i^{\text{uji}})\), dengan \(q\)
+  adalah KDE (\emph{kernel density estimation}) yang dipasang pada
+  sampel. Dihitung untuk data asli, label, dan sampel generator. Makin
+  kecil makin baik.
+\item
+  \textbf{KL divergence marjinal (data UCI, seperti Gambar 3--6 paper):}
+  untuk setiap dimensi \(k\), \(\mathrm{KL}(p_k \,\Vert\, q_k)\) antara
+  KDE 1D (bandwidth 0,2) data asli dan sampel, dihitung pada 1000 titik
+  grid. Kami menormalisasi ulang kedua densitas pada grid agar nilainya
+  tidak bisa negatif (rumus asli penulis bisa sedikit negatif karena
+  kesalahan integrasi numerik).
+\item
+  \textbf{Rata-rata dan simpangan baku per dimensi} untuk data asli,
+  label, dan sampel generator.
+\item
+  \textbf{Waktu komputasi:} pembuatan label, pelatihan \(F\), dan
+  pembuatan 100.000 sampel (seperti Tabel 1 paper).
+\end{itemize}
+
+\subsubsection{Hasil pada Data 2D}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1667}}@{}}
+\caption{Cross entropy (CE) dan waktu pelatihan pada data
+2D.}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Dataset
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+CE data asli
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+CE label
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+CE generator
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Waktu label
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Waktu latih
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Dataset
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+CE data asli
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+CE label
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+CE generator
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Waktu label
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Waktu latih
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+gaussians & 2,83 & 2,87 & 2,87 & 0,6 s & 13,8 s \\
+moons & 2,85 & 2,88 & 2,87 & 0,1 s & 10,9 s \\
+spirals & 3,55 & 3,56 & 3,57 & 0,1 s & 10,8 s \\
+checkerboard & 4,08 & 4,10 & 4,09 & 0,1 s & 13,5 s \\
+\end{longtable}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\linewidth,height=\textheight,keepaspectratio,alt={Data asli (atas), label hasil ODE (tengah), dan sampel generator (bawah) pada keempat dataset 2D, dengan kontur KDE (garis biru) dan cross entropy masing-masing.}]{presentasi/img/toys.png}
+\caption{Data asli (atas), label hasil ODE (tengah), dan sampel
+generator (bawah) pada keempat dataset 2D, dengan cross entropy
+masing-masing. Garis biru adalah kontur KDE \(q\) dari titik-titik di
+panel itu, yaitu KDE yang sama dengan yang dipakai untuk menghitung
+cross entropy.}
+\end{figure}
+
+Pola hasilnya sama dengan paper: cross entropy sampel generator hanya
+sedikit di atas data asli (selisih \(\le\) 0,04), semua mode tertangkap,
+dan sampel generator sedikit lebih kabur daripada label di bagian yang
+tidak kontinu (pusat spiral, tepi kotak checkerboard). Paper menjelaskan
+ini karena MLP yang mulus tidak bisa sepenuhnya meniru diskontinuitas
+antar-mode. Nilai absolutnya berbeda dari paper karena skala datasetnya
+berbeda.
+
+\subsubsection{Hasil pada Data UCI}
+
+Nilai paper dibaca dari gambar paper, jadi sifatnya perkiraan (≈).
+Rentang KL adalah nilai minimum--maksimum dari semua dimensi, dengan
+rata-rata dalam kurung. Nilai per dimensi lengkap ada di Lampiran B.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1359}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1262}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1845}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1262}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1942}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1165}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1165}}@{}}
+\caption{Hasil replikasi pada data UCI dibandingkan paper. * Paper
+memakai HEPMASS 11 dimensi.}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Dataset
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL label: paper
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL label: kami
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL gen.: paper
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL gen.: kami
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Std gen.: paper
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Std gen.: kami
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Dataset
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL label: paper
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL label: kami
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL gen.: paper
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL gen.: kami
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Std gen.: paper
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Std gen.: kami
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+POWER (6-D) & ≈0,001--0,026 & 0,001--0,017 (0,0065) & ≈0,002--0,044 &
+0,001--0,036 (0,0157) & ≈0,99--1,05 & 0,95--1,00 \\
+GAS (8-D) & ≈0,001--0,018 & 0,002--0,019 (0,0050) & ≈0,001--0,048 &
+0,001--0,029 (0,0061) & ≈0,92--1,00 & 0,92--1,00 \\
+HEPMASS (21-D)* & ≈0,000--0,007 & 0,001--0,016 (0,0019) & ≈0,001--0,036
+& \textbf{0,058--0,168 (0,1103)} & ≈0,98--1,02 & \textbf{0,76--0,84} \\
+MINIBOONE (43-D) & ≈0,000--0,015 & 0,001--0,008 (0,0028) & ≈0,000--0,11
+& 0,007--0,058 (0,0241) & ≈0,91--1,05 & \textbf{0,76--0,96} \\
+\end{longtable}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\linewidth,height=\textheight,keepaspectratio,alt={Hasil replikasi POWER (6-D): (a) PDF marjinal satu dimensi, (b) KL marjinal per dimensi, (c) rata-rata dan (d) simpangan baku per dimensi untuk data asli, label, dan sampel generator.}]{runs/power/results.png}
+\caption{Hasil replikasi POWER (6-D): (a) PDF marjinal satu dimensi, (b)
+KL marjinal per dimensi, (c) rata-rata dan (d) simpangan baku per
+dimensi untuk data asli, label, dan sampel generator.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\linewidth,height=\textheight,keepaspectratio,alt={Hasil replikasi GAS (8-D). Simpangan baku label dan generator sama-sama turun di dimensi 4--6, persis seperti Gambar 4(d) paper.}]{runs/gas/results.png}
+\caption{Hasil replikasi GAS (8-D). Simpangan baku label dan generator
+sama-sama turun di dimensi 4--6, persis seperti Gambar 4(d) paper.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\linewidth,height=\textheight,keepaspectratio,alt={Hasil replikasi HEPMASS (21-D). Label (oranye) hampir sama dengan data asli, tetapi simpangan baku sampel generator (hijau) menyusut ke 0,76--0,84 dan KL generator jauh di atas label.}]{runs/hepmass/results.png}
+\caption{Hasil replikasi HEPMASS (21-D). Label (oranye) hampir sama
+dengan data asli, tetapi simpangan baku sampel generator (hijau)
+menyusut ke 0,76--0,84 dan KL generator jauh di atas label.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\linewidth,height=\textheight,keepaspectratio,alt={Hasil replikasi MINIBOONE (43-D). Simpangan baku generator juga menyusut, walaupun lebih ringan daripada HEPMASS.}]{runs/miniboone/results.png}
+\caption{Hasil replikasi MINIBOONE (43-D). Simpangan baku generator juga
+menyusut, walaupun lebih ringan daripada HEPMASS.}
+\end{figure}
+
+Rata-rata per dimensi tetap dekat 0 pada semua dataset (label dalam
+±0,013, generator dalam ±0,016; paper dalam ±0,02). Pengamatan utama:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Label (hasil ODE) sangat akurat di keempat dataset} (KL
+  \(\le\) 0,02, simpangan baku 0,93--1,05). Artinya bagian inti paper,
+  yaitu estimasi skor tanpa pelatihan ditambah ODE, bekerja dengan baik
+  bahkan sampai 43 dimensi.
+\item
+  \textbf{POWER dan GAS mereproduksi paper dengan baik}, termasuk
+  detailnya.
+\item
+  \textbf{Pada HEPMASS dan MINIBOONE, sebaran (simpangan baku) sampel
+  generator menyusut} menjadi 0,76--0,96. Pada HEPMASS ini juga membuat
+  KL generator jauh di atas paper. Penyebabnya kami analisis di Bagian
+  3.1.
+\item
+  \textbf{KL generator terhadap data uji hampir sama dengan terhadap
+  data latih} (POWER 0,0179 vs 0,0157; GAS 0,0058 vs 0,0061; HEPMASS
+  0,1101 vs 0,1103; MINIBOONE 0,0250 vs 0,0241). Generator tidak
+  menghafal data latih.
+\end{enumerate}
+
+\subsubsection{Waktu Komputasi}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1750}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1375}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1375}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1375}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1375}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1375}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1375}}@{}}
+\caption{Waktu komputasi replikasi dibandingkan Tabel 1
+paper.}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Dataset
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Pelabelan (paper, GPU)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Pelabelan (kami, CPU)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Latih \(F\) (paper)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Latih \(F\) (kami)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+100k sampel (paper)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+100k sampel (kami)
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Dataset
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Pelabelan (paper, GPU)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Pelabelan (kami, CPU)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Latih \(F\) (paper)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Latih \(F\) (kami)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+100k sampel (paper)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+100k sampel (kami)
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+POWER & 64,83 s & 338,2 s & 182,51 s & 75,2 s & 0,10 s & 0,11 s \\
+GAS & 85,78 s & 357,2 s & 426,61 s & 164,4 s & 0,23 s & 0,26 s \\
+HEPMASS & 109,12 s & 385,3 s & 1940,87 s & 492,5 s & 0,51 s & 0,81 s \\
+MINIBOONE & 408,36 s & 320,0 s & 2220,79 s & 771,5 s & 0,66 s & 1,45
+s \\
+\end{longtable}
+
+Total waktu keempat dataset di CPU kami sekitar 50 menit (pelabelan ±23
+menit, pelatihan ±25 menit).
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Pelabelan} di CPU 3,5--5× lebih lambat dari GPU paper untuk
+  POWER, GAS dan HEPMASS. Untuk MINIBOONE justru lebih cepat.
+  Kemungkinan penyebabnya adalah perkalian matriks pada implementasi
+  skor kami (Bagian 2.1.3), yang jauh lebih hemat daripada tensor besar
+  (jumlah titik × \(N\) × \(d\)) di kode penulis; keuntungan ini paling
+  terasa di dimensi tinggi.
+\item
+  \textbf{Pelatihan \(F\)} kami 2,4--3,9× lebih cepat karena memakai
+  mini-batch, sedangkan paper memakai full batch (setiap iterasi
+  memproses seluruh data label).
+\item
+  \textbf{Sampling} tetap sangat cepat walaupun di CPU (0,1--1,5 detik
+  untuk 100.000 sampel), dan inilah keunggulan utama metode ini: tidak
+  perlu menyelesaikan ODE 500 langkah setiap kali membuat sampel.
+\end{itemize}
+
+\subsubsection{Perbedaan dengan Paper}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Jadwal \(\alpha_t = 1 - 0{,}99t\), \(\beta_t^2 = 0{,}01 + 0{,}99t\)
+  (dari kode penulis), bukan \(1 - t\) dan \(t\).
+\item
+  Bobot skor dihitung dengan softmax: identik secara matematis, tetapi
+  stabil secara numerik.
+\item
+  Batch referensi skor 1000 titik per potongan lintasan (dari kode
+  penulis; teks paper menyebut 5000).
+\item
+  Generator UCI 2 hidden layer, lr 0,002 (dari kode penulis), dilatih
+  dengan mini-batch Adam di CPU.
+\item
+  Dataset 2D ``Diffeqml'' diganti \texttt{checkerboard}.
+\item
+  HEPMASS 21 dimensi (loader resmi), bukan 11 seperti tertulis di paper.
+\item
+  KL marjinal dinormalisasi ulang pada grid; kami juga melaporkan KL
+  terhadap data uji.
+\item
+  \textbf{Versi modifikasi} (opsional, \texttt{train.py\ -\/-mod}):
+  solver Heun 100 langkah dan batch referensi bersama otomatis (Bagian
+  3.4). Hasil replikasi murni tetap ada di
+  \texttt{runs/\textless{}nama\textgreater{}/}.
+\end{enumerate}
+
+\bab{Modifikasi}\label{modifikasi}
+
+Modifikasi dikerjakan dalam empat langkah, dengan baseline dari BAB II
+sebagai pembanding:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Mendiagnosis penyebab} sebaran generator menyusut pada HEPMASS
+  dan MINIBOONE (Bagian 3.1).
+\item
+  \textbf{Modifikasi 1:} batch referensi skor bersama, untuk akurasi
+  (Bagian 3.2).
+\item
+  \textbf{Modifikasi 2:} solver ODE Heun, untuk kecepatan (Bagian 3.3).
+\item
+  \textbf{Menggabungkan keduanya} dan membandingkannya dengan baseline
+  pada skala penuh (Bagian 3.4).
+\end{enumerate}
+
+Skor tanpa pelatihan, ODE (13), arsitektur MLP, loss MSE, dan
+hyperparameter lain tidak diubah.
+
+\subsection{Langkah 1: Diagnosis Penyusutan Sebaran Generator}
+
+Pada HEPMASS dan MINIBOONE, label hasil ODE sangat akurat tetapi sampel
+generator sebarannya menyempit. Kami menduga penyebabnya adalah
+\textbf{label yang tidak konsisten antar-potongan}: setiap potongan 5000
+lintasan memakai batch referensi acak yang berbeda (1000 titik data)
+untuk menghitung skor, sehingga noise \(y\) yang sama bisa berakhir di
+\(x\) yang berbeda bergantung pada potongannya.
+
+Dugaan ini kami uji langsung. Untuk 2000 vektor noise \(y\) yang sama,
+ODE dijalankan dua kali dengan dua batch referensi acak yang berbeda,
+lalu kami ukur berapa bagian variansi label yang hanya ditentukan oleh
+pilihan batch referensi (0 = label konsisten sempurna). Kami juga
+mengukur \(R^2\) generator terlatih terhadap labelnya.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2750}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.2000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 8\tabcolsep) * \real{0.1250}}@{}}
+\caption{Inkonsistensi label dan hubungannya dengan penyusutan sebaran
+generator.}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Dataset
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Variansi label akibat batch referensi
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\(R^2\) generator pada label
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Std generator (rata-rata)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\(\sqrt{R^2}\)
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Dataset
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Variansi label akibat batch referensi
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\(R^2\) generator pada label
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Std generator (rata-rata)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\(\sqrt{R^2}\)
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+POWER (6-D) & 6\% & 0,94 & 0,98 & 0,97 \\
+GAS (8-D) & 4\% & 0,98 & 0,96 & 0,99 \\
+HEPMASS (21-D) & \textbf{41\%} & 0,62 & 0,79 & 0,79 \\
+MINIBOONE (43-D) & \textbf{33\%} & 0,82 & 0,88 & 0,91 \\
+\end{longtable}
+
+Dugaan terbukti, dan penjelasannya sebagai berikut:
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Penyebab label tidak konsisten di dimensi tinggi.} Bobot skor
+  (12) adalah softmax dari jarak ke titik-titik referensi. Di ruang
+  berdimensi tinggi, selisih jarak antar-titik sangat besar, sehingga
+  softmax hampir seluruhnya jatuh ke satu titik terdekat. ODE lalu
+  membawa \(y\) ke dekat titik tersebut, dan titik mana yang terdekat
+  bergantung pada batch referensi yang kebetulan terambil. Di POWER dan
+  GAS (6--8 dimensi), bobot masih tersebar ke banyak titik, sehingga
+  hasilnya hampir tidak bergantung pada batch. Ini sejalan dengan
+  kesimpulan paper bahwa estimasi skor Monte Carlo makin sulit seiring
+  bertambahnya dimensi.
+\item
+  \textbf{Penyebab sebaran generator menyusut.} Regresi MSE mempelajari
+  rata-rata bersyarat \(\mathbb{E}[x \mid y]\). Jika sebagian variansi
+  target hanyalah ``noise'' yang tidak bisa diprediksi dari \(y\),
+  generator hanya bisa mempelajari bagian yang konsisten, sehingga
+  variansi keluarannya ≈ \(R^2\) × variansi data dan simpangan bakunya ≈
+  \(\sqrt{R^2}\). Tabel di atas menunjukkan kecocokan itu (HEPMASS: 0,79
+  vs 0,79).
+\item
+  \textbf{Perbandingan dengan hasil paper.} HEPMASS di paper
+  hanya 11 dimensi, sehingga efeknya jauh lebih kecil. Pada MINIBOONE,
+  paper juga menunjukkan simpangan baku generator turun sampai ≈0,91.
+\end{itemize}
+
+\subsection{Langkah 2: Modifikasi 1, Batch Referensi Bersama}
+
+Berdasarkan analisis di atas, kami menguji tiga cara memperbaiki label
+yang tidak konsisten dan membandingkannya dengan cara asli penulis (A):
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{A (asli):} setiap potongan 5000 lintasan memakai batch
+  referensi acak baru berisi 1000 titik.
+\item
+  \textbf{D:} label sama dengan A, tetapi generator juga diberi tahu
+  potongan asal labelnya, \(F(y, c)\) dengan \(c\) one-hot. Saat
+  sampling, \(c\) dipilih acak.
+\item
+  \textbf{B:} \textbf{satu batch referensi bersama} berisi 1000 titik
+  untuk semua potongan, sehingga label menjadi satu fungsi \(y \to x\)
+  yang konsisten.
+\item
+  \textbf{C:} satu batch referensi bersama berisi 5000 titik (ukuran
+  yang tertulis di teks paper).
+\end{itemize}
+
+Eksperimen dijalankan pada HEPMASS dengan skala ¼ (50.000 label, 60
+epoch; skrip \texttt{ablation\_refs.py}). Kolom ``rasio penyalinan''
+adalah median jarak sampel generator ke baris latih terdekat dibagi
+median jarak data uji asli ke baris latih terdekat. Nilai ≈ 1 berarti
+sampel generator tidak lebih dekat ke data latih daripada data baru yang
+wajar.
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.3488}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1395}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1279}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1279}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1279}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1279}}@{}}
+\caption{Ablation batch referensi skor pada HEPMASS (skala ¼). * Lebih
+lambat dari B hanya karena saat itu ada proses lain yang berjalan
+bersamaan.}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Setup
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Std generator (target 1)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL vs data latih
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL vs data uji
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Rasio penyalinan
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Waktu pelabelan
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Setup
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Std generator (target 1)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL vs data latih
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL vs data uji
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Rasio penyalinan
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Waktu pelabelan
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+A. Batch acak per potongan (asli) & 0,79 & 0,097 & 0,097 & 0,98 & 91
+s* \\
+D. Generator dikondisikan pada potongan & 0,80 & 0,090 & 0,090 & 1,00 &
+(label A) \\
+\textbf{B. Batch bersama, 1000 titik} & \textbf{0,85} & \textbf{0,053} &
+\textbf{0,052} & 1,01 & \textbf{67 s} \\
+C. Batch bersama, 5000 titik & 0,85 & 0,049 & 0,049 & 1,00 & 441 s \\
+\end{longtable}
+
+Kesimpulan:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Batch referensi bersama (B) adalah perbaikan terbaik.} KL
+  turun hampir setengahnya (0,097 → 0,053) dan simpangan baku naik dari
+  0,79 ke 0,85, tanpa tambahan biaya komputasi. Ini mengonfirmasi bahwa
+  ketidakkonsistenan label memang penyebab utama masalahnya.
+\item
+  \textbf{Batch bersama yang lebih besar (C) hampir tidak menambah
+  perbaikan} (KL 0,053 → 0,049), padahal waktu pelabelan 6,6× lebih
+  lama.
+\item
+  \textbf{Mengondisikan generator pada potongan (D) tidak membantu.}
+  Setiap potongan hanya punya 5000 sampel, terlalu sedikit untuk
+  mempelajari pemetaannya sendiri di ruang 21 dimensi.
+\item
+  \textbf{Tidak ada setup yang menyalin data latih} (rasio penyalinan ≈
+  1,0), dan KL terhadap data uji sama dengan terhadap data latih.
+  Perbaikan B bukan hasil menghafal data latih.
+\item
+  \textbf{Perbaikannya baru sebagian.} Simpangan baku 0,85 masih di
+  bawah 1. Dengan batch bersama, label memang konsisten, tetapi pemetaan
+  \(y \to x\) di 21 dimensi sangat rumit (bobot skor terpusat pada titik
+  referensi terdekat), sehingga MLP masih memperhalusnya.
+\end{enumerate}
+
+\subsection{Langkah 3: Modifikasi 2, Solver ODE Heun}
+
+Pelabelan adalah tahap termahal (Bagian 2.4.4), dan hampir seluruh
+biayanya adalah evaluasi skor: satu evaluasi per langkah Euler, 500
+langkah per lintasan. Paper memakai Euler eksplisit, padahal ODE (13)
+boleh diselesaikan dengan solver apa pun. Kami mencoba \textbf{metode
+Heun} (Runge--Kutta orde 2): setiap langkah memakai dua evaluasi skor,
+tetapi galatnya turun sebanding \(\Delta t^2\), bukan \(\Delta t\).
+
+\[\tilde z = z - \Delta t\, f(z, t), \qquad z \leftarrow z - \tfrac{\Delta t}{2}\left[f(z, t) + f(\tilde z, t - \Delta t)\right]\]
+
+dengan \(f(z, t) = b(t) z - \tfrac12 \sigma^2(t) S(z, t)\) adalah ruas
+kanan ODE (13).
+
+Pengujian (\texttt{ablation\_solver.py}): 3000 vektor \(y\) dan satu
+batch referensi yang sama untuk semua solver, sehingga perbedaannya
+murni galat integrasi. Solusi acuan adalah Heun 1000 langkah. Galat =
+median
+\(\lVert x - x_{\text{acuan}} \rVert / \lVert x_{\text{acuan}} \rVert\).
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.1429}}@{}}
+\caption{Perbandingan solver ODE.}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Solver
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Langkah
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Evaluasi skor
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Waktu POWER
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Galat POWER
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Waktu HEPMASS
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Galat HEPMASS
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Solver
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Langkah
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Evaluasi skor
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Waktu POWER
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Galat POWER
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Waktu HEPMASS
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Galat HEPMASS
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Euler (paper) & 500 & 500 & 4,7 s & 0,32\% & 3,2 s & 0,27\% \\
+Euler & 100 & 100 & 1,0 s & 1,59\% & 0,8 s & 1,37\% \\
+\textbf{Heun} & \textbf{100} & \textbf{200} & \textbf{1,9 s} &
+\textbf{0,38\%} & \textbf{1,3 s} & \textbf{0,35\%} \\
+Heun & 250 & 500 & 4,6 s & 0,05\% & 3,5 s & 0,05\% \\
+\end{longtable}
+
+Heun 100 langkah memberi galat yang setara dengan Euler 500 langkah
+dengan \textbf{2,5× lebih sedikit evaluasi skor}. Dengan jumlah evaluasi
+yang sama (Heun 250), galatnya 6× lebih kecil. KL marjinal label tidak
+berubah di semua setting (POWER ≈ 0,021, HEPMASS ≈ 0,006), karena galat
+integrasi jauh lebih kecil daripada galat Monte Carlo dari skor itu
+sendiri.
+
+\subsection{Langkah 4: Pengujian Skala Penuh terhadap Baseline}
+
+Kedua perbaikan digabung menjadi versi modifikasi
+(\texttt{train.py\ -\/-mod}, hasil di
+\texttt{runs/\textless{}nama\textgreater{}\_mod/}, perbandingan dengan
+\texttt{compare.py}). Skor tanpa pelatihan, ODE, arsitektur MLP, loss
+MSE, dan semua hyperparameter lain tetap sama dengan replikasi.
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Solver Heun 100 langkah} di semua dataset (Bagian 3.3).
+\item
+  \textbf{Batch referensi bersama, hanya jika diperlukan.} Percobaan
+  pertama kami memakai batch bersama di semua dataset. HEPMASS membaik,
+  tetapi POWER justru memburuk (KL generator 0,0157 → 0,0266, KL label
+  0,0065 → 0,0282). Satu batch hanya mewakili 1.000 titik data,
+  sedangkan 40 batch acak pada versi asli mewakili ±40.000 titik. Di
+  dimensi rendah label versi asli sudah konsisten, sehingga batch
+  bersama hanya membawa kerugian. Karena itu \texttt{train.py\ -\/-mod}
+  mengukur dulu inkonsistensi label dari data latih
+  (\texttt{sgm.inconsistency}: 1.000 vektor \(y\) dijalankan dengan dua
+  batch acak berbeda, seperti Bagian 3.1) dan memakai batch bersama
+  hanya jika inkonsistensinya di atas 20\%.
+\end{enumerate}
+
+\begin{longtable}[]{@{}lll@{}}
+\caption{Keputusan otomatis batch referensi bersama.}\tabularnewline
+\toprule\noalign{}
+Dataset & Inkonsistensi label & Batch bersama \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+Dataset & Inkonsistensi label & Batch bersama \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+POWER & 6\% & tidak \\
+GAS & 3\% & tidak \\
+HEPMASS & 42\% & ya \\
+MINIBOONE & 31\% & ya \\
+\end{longtable}
+
+Angkanya sedikit berbeda dari Bagian 3.1 karena memakai \(y\) dan batch
+acak yang lain. Ambang 20\% memisahkan kedua kelompok dengan jelas.
+
+Hasil skala penuh (200.000 label, 100 epoch; rasio penyalinan seperti
+Bagian 3.2):
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1778}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1778}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1778}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1556}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1556}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1556}}@{}}
+\caption{Replikasi → modifikasi pada skala penuh.}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Dataset
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL generator
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL vs data uji
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Std generator
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Waktu pelabelan
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Rasio penyalinan
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Dataset
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL generator
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL vs data uji
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Std generator
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Waktu pelabelan
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Rasio penyalinan
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+POWER (6-D) & 0,0157 → 0,0155 & 0,0179 → 0,0181 & 0,98 → 0,99 & 338 s →
+119 s & 1,73 → 1,66 \\
+GAS (8-D) & 0,0061 → 0,0059 & 0,0058 → 0,0051 & 0,97 → 0,97 & 357 s →
+115 s & 6,16 → 5,90 \\
+HEPMASS (21-D) & 0,1103 → \textbf{0,0429} & 0,1101 → \textbf{0,0432} &
+0,79 → \textbf{0,87} & 385 s → 119 s & 0,96 → 0,97 \\
+MINIBOONE (43-D) & 0,0241 → 0,0216 & 0,0250 → 0,0221 & 0,89 → 0,90 & 320
+s → 113 s & 0,88 → 0,82 \\
+\end{longtable}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=1\linewidth,height=\textheight,keepaspectratio,alt={Replikasi paper (biru) vs modifikasi (oranye): KL marjinal rata-rata (skala log), simpangan baku generator, dan waktu pelabelan ODE.}]{runs/compare.png}
+\caption{Replikasi paper (biru) vs modifikasi (oranye): KL marjinal
+rata-rata (skala log), simpangan baku generator, dan waktu pelabelan
+ODE.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth,height=\textheight,keepaspectratio,alt={POWER: KL marjinal dan simpangan baku per dimensi, replikasi vs modifikasi.}]{runs/compare_power.png}
+\caption{POWER: KL marjinal dan simpangan baku per dimensi, replikasi vs
+modifikasi.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth,height=\textheight,keepaspectratio,alt={GAS: KL marjinal dan simpangan baku per dimensi, replikasi vs modifikasi.}]{runs/compare_gas.png}
+\caption{GAS: KL marjinal dan simpangan baku per dimensi, replikasi vs
+modifikasi.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth,height=\textheight,keepaspectratio,alt={HEPMASS: modifikasi menurunkan KL di hampir semua dimensi dan menaikkan simpangan baku dari ±0,79 ke ±0,87.}]{runs/compare_hepmass.png}
+\caption{HEPMASS: modifikasi menurunkan KL di hampir semua dimensi dan
+menaikkan simpangan baku dari ±0,79 ke ±0,87.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth,height=\textheight,keepaspectratio,alt={MINIBOONE: KL marjinal dan simpangan baku per dimensi, replikasi vs modifikasi.}]{runs/compare_miniboone.png}
+\caption{MINIBOONE: KL marjinal dan simpangan baku per dimensi,
+replikasi vs modifikasi.}
+\end{figure}
+
+Kesimpulan:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Pelabelan 2,8--3,2× lebih cepat di semua dataset}, karena Heun
+  hanya butuh 200 evaluasi skor per lintasan, bukan 500.
+\item
+  \textbf{POWER dan GAS:} kualitasnya sama dengan replikasi (selisih KL
+  dalam batas variasi acak), hanya lebih cepat.
+\item
+  \textbf{HEPMASS: KL generator turun 61\%} (0,110 → 0,043), baik
+  terhadap data latih maupun data uji, dan simpangan baku naik 0,79 →
+  0,87. Hasil ini lebih baik daripada ablation skala ¼ (0,053), yang
+  memakai label 4× lebih sedikit dan 60 epoch.
+\item
+  \textbf{MINIBOONE hanya membaik sedikit} (KL −10\%). Data latihnya
+  hanya 29.556 baris di 43 dimensi, dan batch bersama 1.000 titik
+  mencakup terlalu sedikit data (KL label naik 0,0028 → 0,0174). Kini
+  kualitas label, bukan konsistensinya, yang membatasi generator.
+  Sampelnya juga sedikit lebih dekat ke data latih (rasio penyalinan
+  0,88 → 0,82).
+\item
+  Rasio penyalinan di atas 1 pada POWER dan GAS berarti sampel lebih
+  jauh dari data latih daripada data uji asli (GAS adalah deret waktu,
+  sehingga baris uji sangat mirip baris latih). Tidak ada tanda menyalin
+  data, kecuali sedikit pada MINIBOONE.
+\end{enumerate}
+
+\subsection{Penerapan pada Aplikasi}
+
+Versi modifikasi dipakai di aplikasi Streamlit (\texttt{app.py}) untuk
+dua kegunaan: membuat data tabular sintetis dari file CSV, dan
+menyeimbangkan kelas dengan generator per kelas. Pada data gagal jantung
+(299 pasien), random forest yang dilatih dengan data sintetis mencapai
+AUC 0,870, dibandingkan 0,917 jika dilatih dengan data asli. Pada
+skenario kelas 80/20, generator difusi menaikkan F1 kelas minoritas dari
+0,637 menjadi 0,743 (SMOTE: 0,705). Rincian aplikasi, uji privasi, dan
+eksperimen lengkapnya ada di Lampiran E dan Lampiran C.
+
+\clearpage
+\section*{Kesimpulan}
+\addcontentsline{toc}{section}{Kesimpulan}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Replikasi berhasil.} Estimasi skor tanpa pelatihan ditambah
+  ODE menghasilkan label yang akurat sampai 43 dimensi (KL marjinal
+  \(\le\) 0,02). Generator mereproduksi hasil paper pada data 2D, POWER,
+  dan GAS, dan membuat 100.000 sampel dalam 0,1--1,5 detik di CPU.
+\item
+  \textbf{Kami menemukan dan membuktikan penyebab penyusutan sebaran
+  generator di dimensi tinggi:} batch referensi skor yang berbeda per
+  potongan membuat label tidak konsisten, dan regresi MSE lalu
+  mempelajari rata-ratanya (simpangan baku ≈ \(\sqrt{R^2}\)).
+\item
+  \textbf{Dua modifikasi} yang tetap memakai inti metode paper, yaitu
+  batch referensi bersama yang adaptif dan solver Heun, menurunkan KL
+  generator HEPMASS 61\% dan mempercepat pelabelan 2,8--3,2× di semua
+  dataset, tanpa memperburuk dataset lain.
+\item
+  \textbf{Aplikasi} menunjukkan metode ini berguna untuk data tabular
+  nyata: data sintetis menjaga korelasi dan hampir sama bergunanya
+  dengan data asli untuk melatih model, dan untuk ketidakseimbangan
+  kelas yang kuat generator difusi menaikkan recall kelas minoritas
+  setara atau lebih baik dari SMOTE. Pada data medis yang kecil, data
+  sintetis belum boleh dianggap anonim.
+\end{enumerate}
+
+\subsection*{Keterbatasan dan Pengembangan Lanjutan}
+\addcontentsline{toc}{subsection}{Keterbatasan dan pengembangan
+lanjutan}
+
+\begin{itemize}
+\tightlist
+\item
+  \textbf{Dimensi tinggi.} Estimasi skor Monte Carlo dengan 1000 titik
+  referensi membuat label tidak konsisten antar-potongan pada data
+  21--43 dimensi, sehingga sebaran generator menyusut (Bagian 3.1).
+  Versi modifikasi menurunkan KL HEPMASS 61\%, tetapi simpangan bakunya
+  baru 0,87, dan MINIBOONE hanya membaik 10\% karena batch bersama 1.000
+  titik terlalu sedikit untuk 43 dimensi. Pengembangan berikutnya: batch
+  bersama yang lebih besar. Heun menghemat 2,5× evaluasi skor, cukup
+  untuk batch 2.500 titik dengan biaya total yang sama seperti paper.
+\item
+  \textbf{Ekor distribusi yang berat.} Tanpa transformasi log, nilai
+  ekstrem yang langka hilang dan nilai kecil menumpuk di minimum
+  (contoh: AveOccup pada California Housing, simpangan baku sintetis
+  1,40 vs 10,39 asli). Transformasi log menghilangkan penumpukan dan
+  memperbaiki sebagian ekor, tetapi nilai yang sangat langka tetap sulit
+  direproduksi (maksimum \texttt{serum\_creatinine} pada data gagal
+  jantung: 9,4 asli vs 6,8 sintetis).
+\item
+  \textbf{Kolom diskret/kategorikal} belum didukung secara khusus (hanya
+  dibulatkan).
+\item
+  \textbf{Pengembangan:} perbandingan langsung dengan normalizing flow
+  atau GAN pada dataset yang sama; menjalankan pelabelan di GPU.
+\end{itemize}
+
+\clearpage
+\section*{Referensi}
+\addcontentsline{toc}{section}{Referensi}
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Liu, Y., Yang, M., Zhang, Z., Bao, F., Cao, Y., \& Zhang, G. (2024).
+  Diffusion-Model-Assisted Supervised Learning of Generative Models for
+  Density Estimation. \emph{Journal of Machine Learning for Modeling and
+  Computing}, 5(1), 25--38.
+\item
+  Song, Y., Sohl-Dickstein, J., Kingma, D. P., Kumar, A., Ermon, S., \&
+  Poole, B. (2021). Score-Based Generative Modeling through Stochastic
+  Differential Equations. \emph{ICLR}.
+\item
+  Papamakarios, G., Pavlakou, T., \& Murray, I. (2017). Masked
+  Autoregressive Flow for Density Estimation. \emph{NeurIPS}.
+\item
+  Grathwohl, W., Chen, R. T. Q., Bettencourt, J., Sutskever, I., \&
+  Duvenaud, D. (2018). FFJORD: Free-form Continuous Dynamics for
+  Scalable Reversible Generative Models. arXiv:1810.01367.
+\item
+  Kode resmi penulis:
+  \url{https://github.com/mlmathphy/supervised_generative_model}
+\end{enumerate}
+
+\clearpage
+\section*{Lampiran A. Ringkasan semua run
+pelatihan}
+\addcontentsline{toc}{section}{Lampiran A. Ringkasan semua run
+pelatihan}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 16\tabcolsep) * \real{0.1562}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 16\tabcolsep) * \real{0.0938}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 16\tabcolsep) * \real{0.1458}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 16\tabcolsep) * \real{0.1458}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 16\tabcolsep) * \real{0.1146}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 16\tabcolsep) * \real{0.0625}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 16\tabcolsep) * \real{0.0938}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 16\tabcolsep) * \real{0.0938}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 16\tabcolsep) * \real{0.0938}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Run
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+\(M\)
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Solver
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Batch bersama
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Hidden × layer
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Epoch
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Waktu label
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Waktu latih
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+100k sampel
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+\texttt{gaussians} & 1.000 & Euler 100 & -- & 100 × 4 & 5000 & 0,6 s &
+13,8 s & 0,08 s \\
+\texttt{moons} & 1.000 & Euler 100 & -- & 100 × 4 & 5000 & 0,1 s & 10,9
+s & 0,09 s \\
+\texttt{spirals} & 1.000 & Euler 100 & -- & 100 × 4 & 5000 & 0,1 s &
+10,8 s & 0,08 s \\
+\texttt{checkerboard} & 1.000 & Euler 100 & -- & 100 × 4 & 5000 & 0,1 s
+& 13,5 s & 0,10 s \\
+\texttt{power} & 200.000 & Euler 500 & -- & 256 × 2 & 100 & 338,2 s &
+75,2 s & 0,11 s \\
+\texttt{gas} & 200.000 & Euler 500 & -- & 512 × 2 & 100 & 357,2 s &
+164,4 s & 0,26 s \\
+\texttt{hepmass} & 200.000 & Euler 500 & -- & 1024 × 2 & 100 & 385,3 s &
+492,5 s & 0,81 s \\
+\texttt{miniboone} & 200.000 & Euler 500 & -- & 1400 × 2 & 100 & 320,0 s
+& 771,5 s & 1,45 s \\
+\texttt{power\_mod} & 200.000 & Heun 100 & tidak (6\%) & 256 × 2 & 100 &
+118,9 s & 64,4 s & 0,13 s \\
+\texttt{gas\_mod} & 200.000 & Heun 100 & tidak (3\%) & 512 × 2 & 100 &
+114,6 s & 169,5 s & 0,26 s \\
+\texttt{hepmass\_mod} & 200.000 & Heun 100 & ya (42\%) & 1024 × 2 & 100
+& 119,2 s & 531,1 s & 0,92 s \\
+\texttt{miniboone\_mod} & 200.000 & Heun 100 & ya (31\%) & 1400 × 2 &
+100 & 112,7 s & 770,0 s & 1,43 s \\
+\end{longtable}
+}
+
+Kolom ``Batch bersama'' berisi keputusan otomatis versi modifikasi
+beserta inkonsistensi label yang diukur. Data 2D dilatih full batch;
+data UCI dengan mini-batch 1024.
+
+\clearpage
+\section*{Lampiran B. Hasil per dimensi data
+UCI}
+\addcontentsline{toc}{section}{Lampiran B. Hasil per dimensi data UCI}
+
+KL marjinal terhadap data latih dan simpangan baku per dimensi,
+replikasi (R) dan modifikasi (M). Nilai yang sama dalam bentuk grafik
+ada di Gambar 3--6 dan 8--11.
+
+\subsection*{POWER}
+\addcontentsline{toc}{subsection}{POWER}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Dim
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL label R
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL label M
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL gen R
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL gen M
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Std data
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Std gen R
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Std gen M
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & 0,0038 & 0,0036 & 0,0085 & 0,0070 & 1,006 & 0,987 & 0,985 \\
+2 & 0,0019 & 0,0019 & 0,0033 & 0,0050 & 1,002 & 0,979 & 0,985 \\
+3 & 0,0165 & 0,0151 & 0,0273 & 0,0269 & 1,008 & 0,954 & 0,968 \\
+4 & 0,0093 & 0,0090 & 0,0182 & 0,0185 & 1,017 & 1,001 & 1,010 \\
+5 & 0,0063 & 0,0052 & 0,0363 & 0,0339 & 1,002 & 0,983 & 0,982 \\
+6 & 0,0011 & 0,0010 & 0,0009 & 0,0015 & 1,000 & 0,988 & 0,989 \\
+\textbf{Rata-rata} & \textbf{0,0065} & \textbf{0,0060} & \textbf{0,0157}
+& \textbf{0,0155} & \textbf{1,006} & \textbf{0,982} & \textbf{0,987} \\
+\end{longtable}
+}
+
+\subsection*{GAS}
+\addcontentsline{toc}{subsection}{GAS}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Dim
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL label R
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL label M
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL gen R
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL gen M
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Std data
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Std gen R
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Std gen M
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & 0,0023 & 0,0021 & 0,0024 & 0,0023 & 1,000 & 0,996 & 0,997 \\
+2 & 0,0192 & 0,0181 & 0,0294 & 0,0273 & 0,994 & 0,941 & 0,948 \\
+3 & 0,0044 & 0,0043 & 0,0039 & 0,0045 & 1,001 & 0,999 & 0,998 \\
+4 & 0,0032 & 0,0031 & 0,0036 & 0,0034 & 1,008 & 0,935 & 0,935 \\
+5 & 0,0034 & 0,0034 & 0,0034 & 0,0044 & 1,008 & 0,916 & 0,913 \\
+6 & 0,0036 & 0,0036 & 0,0033 & 0,0036 & 1,006 & 0,945 & 0,944 \\
+7 & 0,0017 & 0,0017 & 0,0010 & 0,0009 & 1,002 & 0,998 & 0,999 \\
+8 & 0,0019 & 0,0018 & 0,0015 & 0,0012 & 1,002 & 1,002 & 1,004 \\
+\textbf{Rata-rata} & \textbf{0,0050} & \textbf{0,0048} & \textbf{0,0061}
+& \textbf{0,0059} & \textbf{1,003} & \textbf{0,967} & \textbf{0,967} \\
+\end{longtable}
+}
+
+\subsection*{HEPMASS}
+\addcontentsline{toc}{subsection}{HEPMASS}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Dim
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL label R
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL label M
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL gen R
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL gen M
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Std data
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Std gen R
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Std gen M
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & 0,0008 & 0,0029 & 0,1245 & 0,0351 & 1,001 & 0,779 & 0,875 \\
+2 & 0,0006 & 0,0008 & 0,1157 & 0,0343 & 1,000 & 0,771 & 0,862 \\
+3 & 0,0008 & 0,0013 & 0,1067 & 0,0540 & 1,001 & 0,791 & 0,870 \\
+4 & 0,0028 & 0,0064 & 0,1213 & 0,0285 & 0,997 & 0,760 & 0,843 \\
+5 & 0,0005 & 0,0006 & 0,1066 & 0,0480 & 1,000 & 0,791 & 0,871 \\
+6 & 0,0022 & 0,0042 & 0,0699 & 0,0173 & 1,000 & 0,792 & 0,896 \\
+7 & 0,0009 & 0,0036 & 0,1115 & 0,0316 & 1,000 & 0,773 & 0,857 \\
+8 & 0,0005 & 0,0003 & 0,1120 & 0,0455 & 1,000 & 0,793 & 0,872 \\
+9 & 0,0031 & 0,0030 & 0,0654 & 0,0162 & 1,001 & 0,814 & 0,885 \\
+10 & 0,0010 & 0,0024 & 0,1195 & 0,0465 & 1,001 & 0,770 & 0,841 \\
+11 & 0,0005 & 0,0018 & 0,1322 & 0,0688 & 0,999 & 0,770 & 0,837 \\
+12 & 0,0011 & 0,0063 & 0,0685 & 0,0114 & 1,000 & 0,818 & 0,913 \\
+13 & 0,0009 & 0,0042 & 0,1352 & 0,0480 & 1,000 & 0,762 & 0,828 \\
+14 & 0,0006 & 0,0025 & 0,1237 & 0,0554 & 1,000 & 0,768 & 0,853 \\
+15 & 0,0005 & 0,0050 & 0,1020 & 0,0238 & 0,998 & 0,790 & 0,891 \\
+16 & 0,0008 & 0,0058 & 0,1475 & 0,0426 & 0,998 & 0,756 & 0,843 \\
+17 & 0,0006 & 0,0008 & 0,1336 & 0,0549 & 0,999 & 0,765 & 0,859 \\
+18 & 0,0017 & 0,0062 & 0,1000 & 0,0419 & 1,000 & 0,806 & 0,828 \\
+19 & 0,0021 & 0,0086 & 0,0947 & 0,0499 & 1,001 & 0,828 & 0,850 \\
+20 & 0,0160 & 0,0266 & 0,0582 & 0,0609 & 1,005 & 0,843 & 0,989 \\
+21 & 0,0025 & 0,0078 & 0,1676 & 0,0854 & 0,999 & 0,783 & 0,850 \\
+\textbf{Rata-rata} & \textbf{0,0019} & \textbf{0,0048} & \textbf{0,1103}
+& \textbf{0,0429} & \textbf{1,000} & \textbf{0,787} & \textbf{0,867} \\
+\end{longtable}
+}
+
+\newpage
+
+\subsection*{MINIBOONE}
+\addcontentsline{toc}{subsection}{MINIBOONE}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 14\tabcolsep) * \real{0.1250}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Dim
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL label R
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL label M
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL gen R
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+KL gen M
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Std data
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Std gen R
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Std gen M
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+1 & 0,0016 & 0,0039 & 0,0124 & 0,0103 & 0,999 & 0,902 & 0,927 \\
+2 & 0,0028 & 0,0047 & 0,0299 & 0,0122 & 1,001 & 0,912 & 0,966 \\
+3 & 0,0068 & 0,0312 & 0,0415 & 0,0326 & 0,989 & 0,865 & 0,941 \\
+4 & 0,0017 & 0,0154 & 0,0388 & 0,0133 & 0,999 & 0,827 & 0,880 \\
+5 & 0,0054 & 0,0691 & 0,0320 & 0,0988 & 0,998 & 0,872 & 0,782 \\
+6 & 0,0011 & 0,0061 & 0,0455 & 0,0393 & 0,999 & 0,835 & 0,854 \\
+7 & 0,0006 & 0,0062 & 0,0147 & 0,0055 & 1,001 & 0,942 & 0,977 \\
+8 & 0,0015 & 0,0085 & 0,0072 & 0,0074 & 1,001 & 0,916 & 0,928 \\
+9 & 0,0019 & 0,0123 & 0,0283 & 0,0285 & 1,002 & 0,867 & 0,860 \\
+10 & 0,0017 & 0,0354 & 0,0235 & 0,0336 & 1,002 & 0,875 & 0,869 \\
+11 & 0,0006 & 0,0019 & 0,0285 & 0,0269 & 1,000 & 0,911 & 0,919 \\
+12 & 0,0012 & 0,0038 & 0,0573 & 0,0518 & 1,001 & 0,875 & 0,890 \\
+13 & 0,0042 & 0,0192 & 0,0097 & 0,0059 & 1,001 & 0,948 & 0,953 \\
+14 & 0,0007 & 0,0082 & 0,0069 & 0,0102 & 1,000 & 0,958 & 0,937 \\
+15 & 0,0009 & 0,0048 & 0,0104 & 0,0145 & 1,000 & 0,959 & 0,930 \\
+16 & 0,0062 & 0,0777 & 0,0185 & 0,0184 & 0,996 & 0,819 & 0,835 \\
+17 & 0,0042 & 0,0183 & 0,0197 & 0,0166 & 0,999 & 0,893 & 0,895 \\
+18 & 0,0019 & 0,0338 & 0,0277 & 0,0364 & 1,002 & 0,854 & 0,898 \\
+19 & 0,0073 & 0,0444 & 0,0260 & 0,0191 & 1,007 & 0,876 & 0,891 \\
+20 & 0,0032 & 0,0110 & 0,0379 & 0,0157 & 1,001 & 0,847 & 0,909 \\
+21 & 0,0072 & 0,0153 & 0,0211 & 0,0136 & 1,004 & 0,923 & 0,970 \\
+22 & 0,0032 & 0,0282 & 0,0584 & 0,0685 & 1,006 & 0,755 & 0,731 \\
+23 & 0,0035 & 0,0256 & 0,0163 & 0,0244 & 1,005 & 0,875 & 0,887 \\
+24 & 0,0014 & 0,0080 & 0,0137 & 0,0132 & 1,003 & 0,896 & 0,904 \\
+25 & 0,0036 & 0,0095 & 0,0329 & 0,0081 & 1,000 & 0,867 & 0,986 \\
+26 & 0,0030 & 0,0134 & 0,0158 & 0,0127 & 1,002 & 0,905 & 0,904 \\
+27 & 0,0007 & 0,0072 & 0,0127 & 0,0115 & 1,000 & 0,901 & 0,902 \\
+28 & 0,0020 & 0,0118 & 0,0158 & 0,0026 & 1,001 & 0,892 & 0,989 \\
+29 & 0,0007 & 0,0109 & 0,0173 & 0,0121 & 1,002 & 0,888 & 0,919 \\
+30 & 0,0005 & 0,0014 & 0,0181 & 0,0108 & 0,999 & 0,924 & 0,948 \\
+31 & 0,0018 & 0,0060 & 0,0143 & 0,0113 & 1,000 & 0,909 & 0,927 \\
+32 & 0,0008 & 0,0071 & 0,0270 & 0,0125 & 1,001 & 0,896 & 0,908 \\
+33 & 0,0037 & 0,0045 & 0,0207 & 0,0201 & 1,001 & 0,901 & 0,915 \\
+34 & 0,0037 & 0,0190 & 0,0238 & 0,0343 & 0,998 & 0,873 & 0,842 \\
+35 & 0,0017 & 0,0133 & 0,0212 & 0,0153 & 0,999 & 0,876 & 0,927 \\
+36 & 0,0012 & 0,0134 & 0,0084 & 0,0156 & 1,000 & 0,935 & 0,915 \\
+37 & 0,0031 & 0,0158 & 0,0178 & 0,0159 & 0,998 & 0,874 & 0,934 \\
+38 & 0,0047 & 0,0206 & 0,0171 & 0,0232 & 0,997 & 0,883 & 0,866 \\
+39 & 0,0020 & 0,0363 & 0,0147 & 0,0201 & 1,005 & 0,888 & 0,891 \\
+40 & 0,0058 & 0,0169 & 0,0173 & 0,0149 & 1,005 & 0,884 & 0,911 \\
+41 & 0,0025 & 0,0082 & 0,0238 & 0,0144 & 1,001 & 0,924 & 0,938 \\
+42 & 0,0077 & 0,0335 & 0,0385 & 0,0432 & 1,004 & 0,825 & 0,821 \\
+43 & 0,0013 & 0,0074 & 0,0535 & 0,0146 & 1,000 & 0,815 & 0,893 \\
+\textbf{Rata-rata} & \textbf{0,0028} & \textbf{0,0174} & \textbf{0,0241}
+& \textbf{0,0216} & \textbf{1,001} & \textbf{0,885} & \textbf{0,904} \\
+\end{longtable}
+}
+
+\clearpage
+\section*{Lampiran C. Hasil lengkap eksperimen penyeimbangan
+kelas}
+\addcontentsline{toc}{section}{Lampiran C. Hasil lengkap eksperimen
+penyeimbangan kelas}
+
+Rata-rata 10 pembagian acak 70/30 (\texttt{runs/balance\_results.csv}).
+Metrik untuk kelas minoritas (pasien meninggal).
+
+\subsection*{Skenario Alami (32\% Meninggal)}
+\addcontentsline{toc}{subsection}{Skenario alami (32\% meninggal)}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.2526}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.2737}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.0947}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.0947}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.0947}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.0947}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.0947}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Model
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Metode
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Recall
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Precision
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+F1
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Balanced acc.
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+AUC
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Logistic regression & Tanpa penyeimbangan & 0,648 & 0,753 & 0,694 &
+0,772 & 0,864 \\
+Logistic regression & Class weights & 0,748 & 0,637 & 0,687 & 0,772 &
+0,864 \\
+Logistic regression & Random oversampling & 0,748 & 0,643 & 0,690 &
+0,774 & 0,864 \\
+Logistic regression & SMOTE & 0,748 & 0,636 & 0,686 & 0,771 & 0,862 \\
+Logistic regression & \textbf{Generator difusi} & 0,728 & 0,646 & 0,683
+& 0,768 & 0,862 \\
+Random forest & Tanpa penyeimbangan & 0,697 & 0,763 & 0,724 & 0,795 &
+0,906 \\
+Random forest & Class weights & 0,793 & 0,731 & 0,758 & 0,825 & 0,907 \\
+Random forest & Random oversampling & 0,762 & 0,739 & 0,749 & 0,816 &
+0,902 \\
+Random forest & SMOTE & 0,783 & 0,766 & 0,771 & 0,832 & 0,912 \\
+Random forest & \textbf{Generator difusi} & 0,783 & 0,725 & 0,749 &
+0,818 & 0,905 \\
+\end{longtable}
+}
+
+\subsection*{Skenario 80/20}
+\addcontentsline{toc}{subsection}{Skenario 80/20}
+
+{\def\LTcaptype{none} % do not increment counter
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.2526}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.2737}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.0947}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.0947}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.0947}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.0947}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 12\tabcolsep) * \real{0.0947}}@{}}
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Model
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Metode
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Recall
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Precision
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+F1
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Balanced acc.
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+AUC
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Logistic regression & Tanpa penyeimbangan & 0,472 & 0,809 & 0,590 &
+0,708 & 0,848 \\
+Logistic regression & Class weights & 0,734 & 0,649 & 0,687 & 0,771 &
+0,851 \\
+Logistic regression & Random oversampling & 0,721 & 0,640 & 0,676 &
+0,763 & 0,849 \\
+Logistic regression & SMOTE & 0,693 & 0,644 & 0,664 & 0,753 & 0,844 \\
+Logistic regression & \textbf{Generator difusi} & 0,690 & 0,637 & 0,660
+& 0,750 & 0,843 \\
+Random forest & Tanpa penyeimbangan & 0,507 & 0,875 & 0,637 & 0,735 &
+0,911 \\
+Random forest & Class weights & 0,686 & 0,777 & 0,726 & 0,795 & 0,906 \\
+Random forest & Random oversampling & 0,569 & 0,821 & 0,666 & 0,754 &
+0,904 \\
+Random forest & SMOTE & 0,631 & 0,812 & 0,705 & 0,779 & 0,905 \\
+Random forest & \textbf{Generator difusi} & 0,728 & 0,767 & 0,743 &
+0,809 & 0,906 \\
+\end{longtable}
+}
+
+\clearpage
+\section*{Lampiran D. Gambar hasil versi
+modifikasi}
+\addcontentsline{toc}{section}{Lampiran D. Gambar hasil versi
+modifikasi}
+
+Format sama dengan Gambar 3--6 (replikasi), untuk run
+\texttt{runs/\textless{}nama\textgreater{}\_mod/}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\linewidth,height=\textheight,keepaspectratio,alt={POWER, versi modifikasi.}]{runs/power_mod/results.png}
+\caption{POWER, versi modifikasi.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\linewidth,height=\textheight,keepaspectratio,alt={GAS, versi modifikasi.}]{runs/gas_mod/results.png}
+\caption{GAS, versi modifikasi.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\linewidth,height=\textheight,keepaspectratio,alt={HEPMASS, versi modifikasi.}]{runs/hepmass_mod/results.png}
+\caption{HEPMASS, versi modifikasi.}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\linewidth,height=\textheight,keepaspectratio,alt={MINIBOONE, versi modifikasi.}]{runs/miniboone_mod/results.png}
+\caption{MINIBOONE, versi modifikasi.}
+\end{figure}
+
+\clearpage
+\section*{Lampiran E. Aplikasi
+Streamlit}
+\addcontentsline{toc}{section}{Lampiran E. Aplikasi Streamlit}
+
+Aplikasi dibuat dengan Streamlit (\texttt{app.py}) dan terdiri dari
+empat tab: Synthetic data, Class balancing, Playground, dan Paper
+reproduction. Semua tab memakai versi modifikasi (Bagian 3.4: Heun 100
+langkah; batch referensi bersama hanya jika inkonsistensi label di atas
+20\%).
+
+\subsection*{Tab Synthetic Data}
+\addcontentsline{toc}{subsection}{Synthetic data: penerapan nyata}
+
+Pengguna mengunggah file CSV (atau memakai contoh dataset California
+Housing, 20.640 baris × 9 kolom), lalu aplikasi:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  Membaca CSV dengan pemisah \texttt{,} maupun \texttt{;} (Excel dengan
+  pengaturan bahasa Indonesia menyimpan CSV dengan \texttt{;}), lalu
+  mengambil kolom numerik saja.
+\item
+  Menyisihkan 20\% baris sebagai data ``tak terlihat'' untuk uji privasi
+  dan uji kegunaan.
+\item
+  \textbf{Mentransformasi log} kolom yang semua nilainya positif dan
+  sangat miring ke kanan (skewness \textgreater{} 1), lalu menormalisasi
+  semua kolom.
+\item
+  Membuat label dengan ODE difusi versi modifikasi dan melatih
+  generator.
+\item
+  Membuat baris sintetis, mengembalikannya ke skala asli (termasuk
+  membalik transformasi log), memotongnya (clip) ke rentang data asli,
+  dan membulatkan kolom yang aslinya bilangan bulat.
+\item
+  Menampilkan laporan kualitas, uji kegunaan, dan tombol unduh CSV
+  sintetis.
+\end{enumerate}
+
+\textbf{Alasan transformasi log.} Pada kolom yang sangat
+miring (contoh: \texttt{creatinine\_phosphokinase} pada data gagal
+jantung, skewness 4,5), generator menyebar nilai secara simetris di
+skala asli, sehingga sebagian nilai jatuh di bawah minimum data.
+Nilai-nilai itu dipotong ke minimum dan menumpuk di sana (36 baris
+sintetis bernilai tepat 23, padahal di data asli hanya 1), sementara
+nilai ekstrem yang besar hilang. Di skala log, kolom seperti ini
+mendekati simetris dan masalahnya hilang.
+
+Laporan kualitas berisi: \textbf{KL marjinal per kolom}; \textbf{selisih
+korelasi} (rata-rata \(|\rho_{\text{asli}} - \rho_{\text{sintetis}}|\)
+dan heatmap korelasi berdampingan); \textbf{uji privasi} (\emph{Distance
+to Closest Record}: median jarak setiap baris sintetis ke baris latih
+terdekat, dibandingkan dengan jarak baris asli yang tidak pernah dilihat
+model ke baris latih terdekat); tabel rata-rata dan simpangan baku,
+histogram, dan scatter plot per kolom; serta \textbf{uji kegunaan}
+(\emph{train on synthetic, test on real}): random forest dilatih sekali
+dengan baris asli dan sekali dengan baris sintetis, lalu keduanya
+memprediksi target pada 20\% baris asli yang tidak pernah dilihat
+generator (AUC untuk target biner, akurasi untuk \(\le\) 10 kelas,
+\(R^2\) untuk target kontinu).
+
+Contoh hasil pada California Housing dengan pengaturan default (±30
+detik di CPU): selisih korelasi rata-rata \textbf{0,034}, dan median
+jarak baris sintetis ke data latih \textbf{0,62} dibandingkan
+\textbf{0,57} untuk baris asli yang belum pernah dilihat. Artinya baris
+sintetis tidak lebih dekat ke data latih daripada data baru yang wajar,
+jadi model tidak menyalin data. Scatter plot Longitude--Latitude
+sintetis juga membentuk peta California.
+
+\textbf{Contoh pada data medis: Heart Failure Clinical Records} (UCI,
+299 pasien, 13 kolom; \texttt{heart\_failure.csv}). Hasil dengan
+pengaturan default, rata-rata 3 run (seed 0--2):
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 2\tabcolsep) * \real{0.5000}}@{}}
+\caption{Hasil data sintetis pada data gagal jantung.}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Aspek
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Hasil
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Aspek
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Hasil
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Rata-rata kolom dan persentase biner & Mirip data asli: meninggal 32,1\%
+→ 29,9\%, laki-laki 64,9\% → 61,3\%, merokok 32,1\% → 30,2\% \\
+Selisih korelasi rata-rata & 0,046 (korelasi terpenting, \texttt{time}
+vs \texttt{DEATH\_EVENT}: −0,53 → −0,52) \\
+Penumpukan nilai di minimum \texttt{creatinine\_phosphokinase} & 36
+baris sebelum transformasi log → 0 baris sesudahnya \\
+Uji kegunaan (prediksi kematian, random forest) & AUC 0,917 jika dilatih
+dengan data asli vs \textbf{0,870} (rentang 0,845--0,897) jika dilatih
+dengan data sintetis \\
+Uji privasi & Tidak ada salinan persis, tetapi jarak ke baris latih
+terdekat 24\% lebih kecil daripada pasien asli yang tidak terlihat (1,61
+vs 2,12), sehingga aplikasi memberi peringatan \\
+\end{longtable}
+
+Data sintetis hampir sama bergunanya dengan data asli untuk memprediksi
+kematian pasien. Namun pada dataset sekecil ini (239 pasien untuk
+pelatihan), label difusi berada dekat dengan pasien asli, jadi data
+sintetis belum boleh dianggap anonim. \textbf{Melindungi privasi pada
+dataset medis yang kecil lebih sulit}, dan aplikasi mendeteksi serta
+memperingatkan hal ini.
+
+\subsection*{Tab Class Balancing}
+\addcontentsline{toc}{subsection}{Class balancing: menyeimbangkan kelas}
+
+\textbf{Masalah.} Jika satu kelas jarang (misalnya 80\% pasien selamat
+dan 20\% meninggal), classifier cenderung memihak kelas mayoritas.
+Akibatnya bukan \emph{overfitting}, melainkan \textbf{bias}: model
+banyak \textbf{melewatkan kasus kelas minoritas} (banyak \emph{false
+negative} untuk kelas itu). Menyeimbangkan kelas memperbaiki bias ini,
+tetapi dengan \textbf{tukar-menukar (trade-off)}: model menangkap lebih
+banyak kasus minoritas (\emph{recall} naik), tetapi juga lebih sering
+memberi alarm palsu (\emph{precision} turun).
+
+\textbf{Ide.} Latih generator difusi \textbf{hanya pada baris kelas
+minoritas}, lalu buat baris sintetis untuk kelas itu sampai jumlahnya
+sama dengan kelas mayoritas.
+
+\textbf{Eksperimen} (\texttt{balance\_experiment.py}, hasil lengkap di
+Lampiran C). Data gagal jantung, target \texttt{DEATH\_EVENT}. Sebanyak
+10 pembagian acak 70/30 (stratified); 30\% data uji selalu data asli dan
+tidak pernah disentuh, sedangkan generator hanya melihat baris minoritas
+di 70\% data latih. Ada dua skenario: rasio alami (32\% meninggal) dan
+80/20 (pasien meninggal di data latih dikurangi menjadi 20\%). Lima
+metode dibandingkan: tanpa penyeimbangan, \emph{class weights},
+\emph{random oversampling}, SMOTE, dan generator difusi kami.
+
+\begin{longtable}[]{@{}lllll@{}}
+\caption{Skenario 80/20, random forest (rata-rata 10
+pembagian).}\tabularnewline
+\toprule\noalign{}
+Metode & Recall & Precision & F1 & Balanced accuracy \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+Metode & Recall & Precision & F1 & Balanced accuracy \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Tanpa penyeimbangan & 0,507 & 0,875 & 0,637 & 0,735 \\
+Class weights & 0,686 & 0,777 & 0,726 & 0,795 \\
+Random oversampling & 0,569 & 0,821 & 0,666 & 0,754 \\
+SMOTE & 0,631 & 0,812 & 0,705 & 0,779 \\
+\textbf{Generator difusi} & \textbf{0,728} & 0,767 & \textbf{0,743} &
+\textbf{0,809} \\
+\end{longtable}
+
+\begin{longtable}[]{@{}lllll@{}}
+\caption{Skenario 80/20, logistic regression (rata-rata 10
+pembagian).}\tabularnewline
+\toprule\noalign{}
+Metode & Recall & Precision & F1 & Balanced accuracy \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+Metode & Recall & Precision & F1 & Balanced accuracy \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+Tanpa penyeimbangan & 0,472 & 0,809 & 0,590 & 0,708 \\
+Class weights & 0,734 & 0,649 & \textbf{0,687} & \textbf{0,771} \\
+Random oversampling & 0,721 & 0,640 & 0,676 & 0,763 \\
+SMOTE & 0,693 & 0,644 & 0,664 & 0,753 \\
+Generator difusi & 0,690 & 0,637 & 0,660 & 0,750 \\
+\end{longtable}
+
+\begin{longtable}[]{@{}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1136}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.2045}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1818}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1591}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1591}}
+  >{\raggedright\arraybackslash}p{(\linewidth - 10\tabcolsep) * \real{0.1818}}@{}}
+\caption{Selisih F1 generator difusi terhadap metode lain pada pembagian
+data yang sama.}\tabularnewline
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Skenario
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Model
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+vs tanpa penyeimbangan
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+vs class weights
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+vs SMOTE
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Kenaikan recall vs tanpa penyeimbangan
+\end{minipage} \\
+\midrule\noalign{}
+\endfirsthead
+\toprule\noalign{}
+\begin{minipage}[b]{\linewidth}\raggedright
+Skenario
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Model
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+vs tanpa penyeimbangan
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+vs class weights
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+vs SMOTE
+\end{minipage} & \begin{minipage}[b]{\linewidth}\raggedright
+Kenaikan recall vs tanpa penyeimbangan
+\end{minipage} \\
+\midrule\noalign{}
+\endhead
+\bottomrule\noalign{}
+\endlastfoot
+80/20 & Random forest & +0,106 (menang 9/10) & +0,016 (5/10) & +0,037
+(7/10) & +0,221 \\
+80/20 & Logistic regression & +0,069 (7/10) & −0,027 (3/10) & −0,004
+(3/10) & +0,217 \\
+Alami (32\%) & Random forest & +0,024 (7/10) & −0,009 (2/10) & −0,023
+(2/10) & +0,086 \\
+Alami (32\%) & Logistic regression & −0,011 (4/10) & −0,004 (4/10) &
+−0,003 (4/10) & +0,079 \\
+\end{longtable}
+
+Kesimpulan:
+
+\begin{enumerate}
+\def\labelenumi{\arabic{enumi}.}
+\tightlist
+\item
+  \textbf{Pada ketidakseimbangan yang kuat (80/20), penyeimbangan dengan
+  generator difusi jelas membantu.} Tanpa penyeimbangan, model
+  melewatkan sekitar separuh pasien yang meninggal (recall 0,47--0,51).
+  Dengan generator difusi, recall naik sekitar 0,22 dan F1 naik
+  0,07--0,11.
+\item
+  \textbf{Generator difusi setara atau lebih baik dari SMOTE.} Dengan
+  random forest, generator difusi memberi F1 dan balanced accuracy
+  tertinggi dari kelima metode (menang dari SMOTE di 7 dari 10
+  pembagian). Dengan logistic regression hasilnya setara dengan SMOTE
+  (selisih F1 −0,004).
+\item
+  \textbf{Generator difusi bukan solusi ajaib.} \emph{Class weights},
+  yang jauh lebih sederhana, memberi hasil yang sebanding (lebih baik
+  dengan logistic regression).
+\item
+  \textbf{Pada rasio alami (32\%), penyeimbangan hampir tidak
+  berpengaruh} untuk metode apa pun, karena ketidakseimbangannya terlalu
+  ringan.
+\item
+  Menaikkan recall selalu disertai turunnya precision. AUC hampir tidak
+  berubah (0,84--0,91), karena penyeimbangan menggeser ambang keputusan,
+  bukan kemampuan model mengurutkan pasien berdasarkan risiko.
+\end{enumerate}
+
+\textbf{Di aplikasi}, tab \emph{Class balancing} menjalankan prosedur
+yang sama untuk CSV apa pun: pilih kolom kelas (2--10 nilai berbeda),
+tekan \textbf{Balance classes}, lalu generator difusi dilatih per kelas
+yang lebih kecil sampai semua kelas sama besar. \textbf{Uji manfaat}
+memakai random forest pada 5 pembagian acak 70/30, selalu diuji pada
+baris asli, dan menampilkan recall, precision, F1, macro F1, dan
+balanced accuracy beserta kesimpulan otomatis (membantu, tidak ada
+perbedaan jelas, atau memperburuk). Aplikasi memberi peringatan jika
+suatu kelas diperbesar lebih dari 5×, dan CSV hasil unduhan menandai
+baris sintetis dengan kolom \texttt{is\_synthetic}. Contoh hasil
+(rata-rata 5 pembagian): pada data gagal jantung 80/20, recall naik
++0,187 dan balanced accuracy naik +0,058; pada wine quality (6 kelas),
+macro F1 naik +0,052 dan lebih baik di 5 dari 5 pembagian.
+
+\subsection*{Tab Playground}
+\addcontentsline{toc}{subsection}{Playground}
+
+Peragaan interaktif cara kerja metode pada data 2D: pilih dataset,
+jumlah titik, jumlah langkah ODE, dan epoch generator; slider waktu
+menampilkan posisi titik-titik ODE dari \(t = 1\) (noise) ke \(t = 0\)
+(data); gambar 40 lintasan noise → data (seperti Gambar 1); perbandingan
+data asli dengan 10.000 sampel generator; dan perbandingan kecepatan
+sampling. Contoh hasil: ODE 6,5 s vs generator 21 ms untuk 10.000 sampel
+(≈300× lebih cepat).
+
+\subsection*{Tab Paper Reproduction}
+\addcontentsline{toc}{subsection}{Paper reproduction}
+
+Menampilkan perbandingan replikasi vs versi modifikasi (tabel dan grafik
+dari \texttt{compare.py}, plus detail per dimensi), lalu hasil
+\texttt{train.py} untuk semua run dalam bentuk tabel seperti Tabel 1
+paper beserta gambar hasilnya.
+
+\end{document}

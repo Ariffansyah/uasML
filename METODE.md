@@ -122,8 +122,10 @@ Catatan penting: $x_m$ **bukan** salinan data asli, melainkan sampel baru yang m
 | `ablation_refs.py` | Eksperimen perbaikan pada Bagian 5.5 (pengaruh batch referensi skor terhadap generator). |
 | `ablation_solver.py` | Eksperimen solver ODE pada Bagian 5.6 (Euler vs Heun). |
 | `compare.py` | Perbandingan replikasi vs versi modifikasi (`train.py --mod`) pada Bagian 5.7. |
-| `presentasi/` | Slide presentasi (`index.html`, buka di browser; jalan offline) dan cadangan PDF-nya. |
 | `balance_experiment.py` | Eksperimen penyeimbangan kelas pada Bagian 7.3 (generator difusi vs SMOTE, class weights, dll.). |
+| `plot_toys.py` | Gambar data 2D untuk slide dan laporan: sampel beserta kontur KDE yang dipakai menghitung cross entropy. |
+| `laporan/` | Laporan lengkap (`laporan.tex` → `laporan.pdf`). |
+| `presentasi/` | Slide presentasi (`index.html`, buka di browser; jalan offline) dan versi PDF-nya. |
 
 Seluruh kode berjalan di **CPU** (laptop AMD Ryzen 5 6600H, 6 core). Paper memakai GPU NVIDIA RTX A5000.
 
@@ -561,6 +563,7 @@ python3.12 -m venv .venv
 .venv/bin/python compare.py                                   # tabel dan grafik replikasi vs modifikasi
 
 # Eksperimen tambahan
+.venv/bin/python plot_toys.py presentasi/img/toys.png   # gambar data 2D (butuh runs/ data 2D)
 .venv/bin/python ablation_refs.py        # Bagian 5.5, ±15 menit
 .venv/bin/python ablation_solver.py      # Bagian 5.6, ±2 menit
 .venv/bin/python balance_experiment.py   # Bagian 7.3, ±2 menit (butuh heart_failure.csv)
